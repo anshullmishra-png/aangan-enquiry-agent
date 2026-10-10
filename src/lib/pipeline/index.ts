@@ -9,7 +9,8 @@ import { getSetting } from "@/lib/settings";
 import { createDeal, dealConfig, hubspotConfigured, upsertContactByPhone } from "@/lib/integrations/hubspot";
 import { sendTelegram, telegramConfigured } from "@/lib/integrations/telegram";
 import { EmailError, resendConfigured, sendFrontDeskEmail } from "@/lib/integrations/email";
-import { availableTimes, bookInvitee, calendlyConfigured, CalendlyError } from "@/lib/integrations/calendly";
+import { createEvent } from "@/lib/integrations/calendar";
+import { pickEarliestSlot } from "@/lib/booking";
 import { BlockedError, FinalError, recordEvent, runStage, type StageOutcome } from "./stage";
 import { enquiryUrl, escalationTelegram, frontDeskEmail, superHotTelegram } from "./messages";
 import { istDayStart } from "@/lib/time";
@@ -205,6 +206,11 @@ async function analyseStage(ctx: Ctx, force: boolean): Promise<StageOutcome> {
   });
 
   const last = ctx.parts[ctx.parts.length - 1];
+  // Gemini's free tier forbids personal data, so on it only the anonymised fixtures are sent
+  // (decided 2026-10-10). Real calls keep their verdict and are emailed without the write-up.
+  if (process.env.GEMINI_FREE_TIER_DEMO_ONLY !== "false" && decision.verdict !== "missed" && ctx.parts.some((p) => !p.vaaniCallId.startsWith("fixture-"))) {
+    throw new BlockedError("Gemini is on the free tier (demo only), so real transcripts are not sent. Verdict saved; email goes without the write-up.");
+  }
   try {
     const { analysis, usage, usedModel } = await writeUpEnquiry({
       parts: ctx.parts.map((p) => ({ startedAt: p.startedAt, durationS: p.durationS, transcript: p.transcript })),
@@ -262,13 +268,16 @@ async function hubspotStage({ enquiry, primary }: Ctx): Promise<StageOutcome> {
   return { status: "success" };
 }
 
-/** Hot and super hot leads only. A lead that cannot be booked is marked unbooked, never dropped. */
+/**
+ * Hot and super hot leads only: book the designer with the earliest free slot on Google Calendar.
+ * A lead that cannot be booked is marked unbooked, never dropped.
+ */
 async function bookStage({ enquiry, primary }: Ctx): Promise<StageOutcome> {
   if (!BOOKED_VERDICTS.has(enquiry.verdict!)) {
     if (enquiry.bookingStatus !== "not_needed") await updateEnquiry(enquiry.id, { bookingStatus: "not_needed" });
     return { status: "skipped", note: `no booking for ${enquiry.verdict}` };
   }
-  if (enquiry.bookingStatus === "booked" && enquiry.calendlyEventUri) return { status: "skipped", note: "already booked" };
+  if (enquiry.bookingStatus === "booked" && enquiry.calendarEventId) return { status: "skipped", note: "already booked" };
 
   const unbooked = async (problem: string, kind: "blocked" | "done" = "done"): Promise<StageOutcome> => {
     await updateEnquiry(enquiry.id, { bookingStatus: "unbooked", bookingProblem: problem });
@@ -277,47 +286,49 @@ async function bookStage({ enquiry, primary }: Ctx): Promise<StageOutcome> {
   };
 
   const f = enquiry.fields;
-  if (!f?.email_if_given || !f.email_confirmed) return unbooked("No confirmed email from the call, so Calendly cannot book it.");
-  // Calendly needs a name; with none from the call, the phone number stands in (decided 2026-10-10).
-  const inviteeName = f.name ?? f.phone ?? primary.fromNumber;
-  if (!inviteeName) return unbooked("No caller name or phone number, and Calendly needs a name to book.");
-  if (!calendlyConfigured()) return unbooked("Calendly is not set up (CALENDLY_PAT).", "blocked");
-  const eventType = await getSetting("calendly_event_type_uri");
-  if (!eventType) return unbooked("The Calendly team event type is not set (setting calendly_event_type_uri).", "blocked");
-  const horizon = await getSetting("booking_horizon_days");
-  if (!horizon) return unbooked("How far ahead to book is not set (setting booking_horizon_days, open item 6).", "blocked");
+  // The brief's rule: book only with an email the caller confirmed on the call.
+  if (!f?.email_if_given || !f.email_confirmed) return unbooked("No confirmed email from the call.");
+  // With no name from the call, the phone number stands in (decided 2026-10-10).
+  const who = f.name ?? f.phone ?? primary.fromNumber ?? "Caller";
 
   const now = new Date();
   const preferred = enquiry.preferredDateFrom ? istDayStart(enquiry.preferredDateFrom) : null;
   const notBefore = preferred && preferred > now ? preferred : now;
-  const horizonEnd = new Date(now.getTime() + horizon * 86_400_000);
-  if (notBefore >= horizonEnd) return unbooked(`The caller's preferred date is more than ${horizon} days away.`);
 
   try {
-    const slots = await availableTimes(eventType, notBefore, horizonEnd);
-    if (!slots.length) return unbooked(`No free consultation slot in Calendly within ${horizon} days.`);
-    const booking = await bookInvitee({ eventTypeUri: eventType, start: slots[0], name: inviteeName, email: f.email_if_given });
-
-    const db = await getDb();
-    const [designer] = booking.hostUserUri
-      ? await db.select().from(schema.designers).where(eq(schema.designers.calendlyUserUri, booking.hostUserUri))
-      : [];
+    const pick = await pickEarliestSlot(notBefore, now);
+    if ("problem" in pick) return unbooked(pick.problem, pick.setup ? "blocked" : "done");
+    const event = await createEvent({
+      calendarId: pick.designer.calendarId!,
+      start: pick.start,
+      end: pick.end,
+      summary: `Aangan consultation: ${who}${f.locality ? `, ${f.locality}` : ""}`,
+      description: [
+        enquiry.brief ?? "",
+        "",
+        `Vaani's verdict: ${enquiry.verdict}. ${enquiry.verdictReason ?? ""}`,
+        `Phone: ${f.phone ?? primary.fromNumber ?? "unknown"}`,
+        `Email: ${f.email_if_given}`,
+        `Notes: ${enquiry.notes?.length ? enquiry.notes.join("; ") : "none"}`,
+        `Full details: ${enquiryUrl(enquiry.id)}`,
+      ].join("\n"),
+    });
     await updateEnquiry(enquiry.id, {
       bookingStatus: "booked",
-      bookingProblem: designer ? null : `Booked, but the host Calendly assigned (${booking.hostName ?? booking.hostUserUri ?? "unknown"}) is not in the designers table.`,
-      bookedSlot: booking.startTime,
-      calendlyEventUri: booking.eventUri,
-      calendlyInviteeUri: booking.inviteeUri,
-      designerId: designer?.id ?? null,
+      bookingProblem: null,
+      bookedSlot: pick.start,
+      calendarEventId: event.id,
+      calendarEventUrl: event.url,
+      designerId: pick.designer.id,
     });
-    return { status: "success", detail: { slot: booking.startTime.toISOString(), host_mapped: Boolean(designer) } };
+    return { status: "success", detail: { slot: pick.start.toISOString(), designer: pick.designer.name } };
   } catch (err) {
+    if (err instanceof BlockedError) throw err;
     // Record the lead as unbooked now; runStage retries, and the sweep tries again later.
     await updateEnquiry(enquiry.id, {
       bookingStatus: "unbooked",
-      bookingProblem: `Calendly booking failed: ${err instanceof Error ? err.message : "unknown error"}`.slice(0, 300),
+      bookingProblem: `Calendar booking failed: ${err instanceof Error ? err.message : "unknown error"}`.slice(0, 300),
     });
-    if (err instanceof CalendlyError && err.status === 403) throw new BlockedError(err.message);
     throw err;
   }
 }
@@ -353,10 +364,10 @@ async function notifyStage({ enquiry, parts, designer }: Ctx): Promise<StageOutc
   };
 
   if (enquiry.verdict === "super_hot" && !unbooked) {
-    // Booked: Telegram to the designer Calendly assigned. If that can't be delivered, the front desk
+    // Booked: Telegram to the designer it was booked with. If that can't be delivered, the front desk
     // gets the email instead so the lead is never dropped (confirmed 2026-10-10).
     const problem = !designer
-      ? "the assigned host is not mapped to a designer"
+      ? "no designer is recorded on the booking"
       : !designer.telegramChatId
         ? `${designer.name} has no Telegram chat id`
         : !telegramConfigured()

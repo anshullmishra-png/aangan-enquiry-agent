@@ -17,12 +17,9 @@ const STAGE_LABEL: Record<Stage, string> = {
   ingest: "Call received",
   analyse: "Verdict and write-up",
   hubspot: "HubSpot",
-  book: "Calendly booking",
+  book: "Calendar booking",
   notify: "Notification",
 };
-
-// Calendly has no documented deep link to one scheduled event in its web app; this opens the list.
-const CALENDLY_EVENTS_URL = "https://calendly.com/app/scheduled_events/user/me";
 
 export default async function EnquiryPage({ params, searchParams }: PageProps<"/enquiries/[id]">) {
   const { id } = await params;
@@ -228,11 +225,11 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
                 tone={unbooked ? "alert" : undefined}
               />
               <Row label="Slot" value={e.bookedSlot ? formatIst(e.bookedSlot, "long") : "—"} />
-              <Row label="Designer (assigned by Calendly)" value={designer?.name ?? (e.bookingStatus === "booked" ? "Host not mapped" : "—")} />
+              <Row label="Designer" value={designer?.name ?? "—"} />
             </dl>
             {e.bookingStatus === "booked" && e.bookingProblem && <p className="mt-3 text-xs leading-relaxed text-clay">{e.bookingProblem}</p>}
             <div className="mt-5 flex flex-wrap gap-2">
-              {e.calendlyEventUri && <ExtLink href={CALENDLY_EVENTS_URL}>Calendly bookings</ExtLink>}
+              {e.calendarEventUrl && <ExtLink href={e.calendarEventUrl}>Calendar event</ExtLink>}
               {hubspotContact && <ExtLink href={hubspotContact}>HubSpot contact</ExtLink>}
               {hubspotDeal && <ExtLink href={hubspotDeal}>HubSpot deal</ExtLink>}
               {e.hubspotContactId && !hubspotContact && <span className="text-xs text-ink/60">HubSpot contact {e.hubspotContactId}</span>}

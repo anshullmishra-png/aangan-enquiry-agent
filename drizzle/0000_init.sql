@@ -28,9 +28,8 @@ CREATE TABLE "designers" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"name" text NOT NULL,
 	"telegram_chat_id" text,
-	"calendly_user_uri" text,
-	"active" boolean DEFAULT true NOT NULL,
-	CONSTRAINT "designers_calendly_user_uri_unique" UNIQUE("calendly_user_uri")
+	"calendar_id" text,
+	"active" boolean DEFAULT true NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "enquiries" (
@@ -52,8 +51,8 @@ CREATE TABLE "enquiries" (
 	"booking_problem" text,
 	"hubspot_contact_id" text,
 	"hubspot_deal_id" text,
-	"calendly_event_uri" text,
-	"calendly_invitee_uri" text,
+	"calendar_event_id" text,
+	"calendar_event_url" text,
 	"telegram_message_id" text,
 	"resend_email_id" text,
 	"notified_verdict" text,

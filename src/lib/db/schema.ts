@@ -19,8 +19,8 @@ export const designers = pgTable("designers", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   telegramChatId: text("telegram_chat_id"),
-  // Maps the host Calendly assigns to a designer.
-  calendlyUserUri: text("calendly_user_uri").unique(),
+  // The designer's Google Calendar id, shared with the service account.
+  calendarId: text("calendar_id"),
   active: boolean("active").notNull().default(true),
 });
 
@@ -79,8 +79,8 @@ export const enquiries = pgTable(
     bookingProblem: text("booking_problem"),
     hubspotContactId: text("hubspot_contact_id"),
     hubspotDealId: text("hubspot_deal_id"),
-    calendlyEventUri: text("calendly_event_uri"),
-    calendlyInviteeUri: text("calendly_invitee_uri"),
+    calendarEventId: text("calendar_event_id"),
+    calendarEventUrl: text("calendar_event_url"),
     telegramMessageId: text("telegram_message_id"),
     resendEmailId: text("resend_email_id"),
     // Which verdict the last notification was for, so a redial merge that changes the verdict re-notifies.

@@ -15,7 +15,6 @@
     "db:seed:settings": "tsx scripts/seed-settings.ts",
     "replay": "tsx scripts/replay-webhook.ts",
     "setup:hubspot": "tsx scripts/setup-hubspot.ts",
-    "setup:calendly": "tsx scripts/setup-calendly.ts",
     "vaani:ranking-config": "tsx scripts/vaani-ranking-config.ts"
   },
   "dependencies": {

@@ -46,7 +46,7 @@ Use the knowledge base: `services.md` for what the studio does and does not do, 
 
 ## Email
 
-Before closing, ask: "Could I take an email address for the consultation booking?"
+Before closing, ask: "Could I take an email address for our records?"
 - Then spell it back **letter by letter**, including dots and the part after the @: "That's p, r, i, y, a, dot, s, at, g, m, a, i, l, dot, com. Is that right?"
 - Only accept a clear **yes**. If they correct you, spell the corrected version back again.
 - If they decline or won't confirm, say "No problem" and move on. Do not push.

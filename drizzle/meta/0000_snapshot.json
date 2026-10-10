@@ -1,5 +1,5 @@
 {
-  "id": "82e2d83a-e6f6-4725-9460-b0a92bb6ec7d",
+  "id": "6d78d23b-50f8-42f2-a6eb-692697280e10",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -245,8 +245,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "calendly_user_uri": {
-          "name": "calendly_user_uri",
+        "calendar_id": {
+          "name": "calendar_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -262,15 +262,7 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "designers_calendly_user_uri_unique": {
-          "name": "designers_calendly_user_uri_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "calendly_user_uri"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -388,14 +380,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "calendly_event_uri": {
-          "name": "calendly_event_uri",
+        "calendar_event_id": {
+          "name": "calendar_event_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "calendly_invitee_uri": {
-          "name": "calendly_invitee_uri",
+        "calendar_event_url": {
+          "name": "calendar_event_url",
           "type": "text",
           "primaryKey": false,
           "notNull": false

@@ -1,8 +1,24 @@
 {
   "_comment": "Copy to seed/settings.json, fill every null, then run npm run db:seed:settings. Published prices checked 2026-10-10; confirm before use.",
-  "calendly_event_type_uri": null,
+  "consultation_rules": {
+    "duration_minutes": 30,
+    "weekdays": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "start_hour": 10,
+    "end_hour": 19,
+    "min_notice_hours": 2,
+    "buffer_minutes": 30
+  },
   "booking_horizon_days": 14,
-  "vaani_rate": { "inr_per_minute": 5, "source": "vaaniresearch.com developer pricing, 'Rs 5 per minute, all-in'. Confirm your contracted rate." },
+  "vaani_rate": {
+    "inr_per_minute": 5,
+    "source": "vaaniresearch.com developer pricing, 'Rs 5 per minute, all-in'. Confirm your contracted rate."
+  },
   "gemini_pricing": {
     "model": "gemini-3.5-flash-lite",
     "input_usd_per_million": 0.3,
@@ -10,10 +26,21 @@
     "usd_to_inr": null
   },
   "fixed_monthly": [
-    { "label": "Vercel", "amount_inr": null },
-    { "label": "Neon", "amount_inr": null },
-    { "label": "Calendly", "amount_inr": null },
-    { "label": "Resend", "amount_inr": null },
-    { "label": "HubSpot", "amount_inr": null }
+    {
+      "label": "Vercel",
+      "amount_inr": null
+    },
+    {
+      "label": "Neon",
+      "amount_inr": null
+    },
+    {
+      "label": "Resend",
+      "amount_inr": null
+    },
+    {
+      "label": "HubSpot",
+      "amount_inr": null
+    }
   ]
 }

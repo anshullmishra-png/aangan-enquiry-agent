@@ -1,6 +1,6 @@
 // npm run db:seed:designers [-- path/to/designers.json]
 // Upserts designers by name from a seed file Nikhil supplies (default: seed/designers.json, gitignored).
-// calendly_user_uri maps the host Calendly assigns to the designer's Telegram chat.
+// calendar_id is the designer's Google Calendar id, shared with the service account.
 // We never invent designer data; with no file, this does nothing.
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -17,7 +17,7 @@ const designerSeed = z.array(
   z.object({
     name: z.string().min(1),
     telegram_chat_id: z.string().min(1).nullable(),
-    calendly_user_uri: z.string().startsWith("https://api.calendly.com/users/").nullable(),
+    calendar_id: z.string().min(1).nullable(),
     active: z.boolean().default(true),
   }),
 );
@@ -30,7 +30,7 @@ async function main() {
   const rows = designerSeed.parse(JSON.parse(fs.readFileSync(file, "utf8")));
   const db = await getDb();
   for (const r of rows) {
-    const values = { name: r.name, telegramChatId: r.telegram_chat_id, calendlyUserUri: r.calendly_user_uri, active: r.active };
+    const values = { name: r.name, telegramChatId: r.telegram_chat_id, calendarId: r.calendar_id, active: r.active };
     const [existing] = await db.select().from(schema.designers).where(eq(schema.designers.name, r.name));
     if (existing) await db.update(schema.designers).set(values).where(eq(schema.designers.id, existing.id));
     else await db.insert(schema.designers).values(values);

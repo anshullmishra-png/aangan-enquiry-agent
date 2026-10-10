@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* Design tokens taken from studioaangan.site (2026-10-10): paper/bone surfaces, ink text, brass
+   accent, clay hover, sage, stone hairlines. Square corners, hairline borders, almost no shadow. */
+@theme {
+  --color-paper: #fbf8f3;
+  --color-bone: #f3ece1;
+  --color-ink: #1c1a17;
+  --color-stone: #9a8f7e;
+  --color-stone-2: #c7bca9;
+  --color-clay: #b4583b;
+  --color-sage: #6e7763;
+  --color-brass: #a98b5d;
+
+  --font-serif: var(--font-fraunces), "Times New Roman", serif;
+  --font-sans: var(--font-inter), Arial, sans-serif;
+
+  --tracking-tight: -0.025em;
+  --tracking-widest: 0.1em;
+  --leading-tight: 1.25;
+  --leading-relaxed: 1.625;
+  --radius-sm: 0.25rem;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: var(--color-brass);
+  color: var(--color-paper);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-paper);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-stone-2);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-stone);
+}
+
+@utility eyebrow {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-widest);
+  font-weight: 500;
+  color: var(--color-brass);
+}
+
+@utility micro {
+  font-size: 10px;
+  line-height: 14px;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-widest);
+  font-weight: 500;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Plaster grain from the site, used very faintly on the login panel. */
+@utility bg-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E");
+}
+
+@keyframes shimmer {
+  0% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+@utility skeleton {
+  background: color-mix(in oklab, var(--color-stone-2) 35%, transparent);
+  animation: shimmer 1.6s ease-in-out infinite;
+}

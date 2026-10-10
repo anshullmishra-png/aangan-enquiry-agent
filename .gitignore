@@ -51,3 +51,5 @@ eval-results/
 seed/*.json
 !seed/*.example.json
 
+.vercel
+.env*

@@ -46,4 +46,4 @@ The hot or super hot split depends on `content/super-hot.md`, which is still to 
 
 - The agent never quotes a price, a range or a per-sq-ft figure.
 - The agent asks for an email, spells it back letter by letter, and gets a clear yes (or moves on if the caller declines).
-- Hot and super hot calls with a confirmed email get a booking on a designer's Google Calendar; without one, the front desk gets an `[UNBOOKED]` email and the enquiry shows the red banner.
+- Hot and super hot calls get a booking on a designer's Google Calendar, with or without an email. If no slot is free or the calendar fails, the front desk gets an `[UNBOOKED]` email and the enquiry shows the red banner.

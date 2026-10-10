@@ -285,9 +285,8 @@ async function bookStage({ enquiry, primary }: Ctx): Promise<StageOutcome> {
     return { status: "success", note: `unbooked: ${problem}` };
   };
 
-  const f = enquiry.fields;
-  // The brief's rule: book only with an email the caller confirmed on the call.
-  if (!f?.email_if_given || !f.email_confirmed) return unbooked("No confirmed email from the call.");
+  // No email is needed: the event goes on the designer's calendar only (decided 2026-10-10).
+  const f = enquiry.fields ?? ({} as Partial<NonNullable<Enquiry["fields"]>>);
   // With no name from the call, the phone number stands in (decided 2026-10-10).
   const who = f.name ?? f.phone ?? primary.fromNumber ?? "Caller";
 
@@ -308,7 +307,7 @@ async function bookStage({ enquiry, primary }: Ctx): Promise<StageOutcome> {
         "",
         `Vaani's verdict: ${enquiry.verdict}. ${enquiry.verdictReason ?? ""}`,
         `Phone: ${f.phone ?? primary.fromNumber ?? "unknown"}`,
-        `Email: ${f.email_if_given}`,
+        `Email: ${f.email_if_given ? `${f.email_if_given}${f.email_confirmed ? " (confirmed)" : " (not confirmed)"}` : "not given"}`,
         `Notes: ${enquiry.notes?.length ? enquiry.notes.join("; ") : "none"}`,
         `Full details: ${enquiryUrl(enquiry.id)}`,
       ].join("\n"),

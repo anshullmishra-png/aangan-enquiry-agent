@@ -53,3 +53,8 @@ seed/*.json
 
 .vercel
 .env*
+
+# installed by the Vercel CLI Neon integration; not part of this app
+.agents/
+.claude/skills/
+skills-lock.json

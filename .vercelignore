@@ -7,3 +7,5 @@ eval-results
 seed/*.json
 !seed/*.example.json
 .claude
+.agents
+skills-lock.json

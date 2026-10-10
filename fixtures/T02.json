@@ -1,0 +1,21 @@
+{
+  "id": "T02",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": null,
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T02",
+      "fromNumber": null,
+      "startedAt": "2026-09-03T14:41:00+05:30",
+      "durationS": 308,
+      "transcript": "AGENT: Good afternoon, Aangan Studio.\nUSER: Hi. I was looking at your work on Instagram. I have a 2BHK in Wakad — can you tell me roughly how much something like that would cost?\nAGENT: Our pricing depends on the materials and the scope — the best way to get a clear picture is a consultation with one of our designers, who can walk you through everything. What are you planning to do?\nUSER: Full redesign — modular kitchen, wardrobes, living room, both bedrooms. About 950 sq ft.\nAGENT: Good scope. What’s your timeline?\nUSER: We move in November — so maybe starting design from October?\nAGENT: That works well. Shall I set up a consultation?\nUSER: Yes, but can you give me a rough ballpark first? Even a range?\nAGENT: I genuinely can’t — it varies quite a bit based on materials. Giving you a number without seeing the site would be misleading. The designer will go through all of that with you — the consultation is free and there’s no obligation.\nUSER: Okay, fair enough. Let’s book it."
+    }
+  ],
+  "expected": {
+    "verdict": "hot",
+    "note": "Asked for pricing; does not disqualify.",
+    "criteria": {
+      "budget": "pass"
+    }
+  }
+}

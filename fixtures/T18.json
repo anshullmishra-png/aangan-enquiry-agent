@@ -1,0 +1,18 @@
+{
+  "id": "T18",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": null,
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T18",
+      "fromNumber": null,
+      "startedAt": "2026-09-23T11:55:00+05:30",
+      "durationS": 182,
+      "transcript": "AGENT: Good morning, Aangan Studio.\nUSER: Hi — I run a small coworking space. I have a 180 sq ft pod I want to make look really nice. Good lighting, a nice desk, some storage. Can you help?\nAGENT: Our commercial projects are typically 500 sq ft or more. A 180 sq ft pod is below our minimum scope.\nUSER: Not even for a smaller fee?\nAGENT: It’s not about the fee — it’s that our design and execution team is set up for a certain scale. A 180 sq ft space isn’t one we could do well at the quality we’d want to promise. I’d suggest a local designer who specialises in smaller commercial spaces.\nUSER: Fair enough. Thanks."
+    }
+  ],
+  "expected": {
+    "verdict": "decline",
+    "note": "180 sq ft is below the commercial minimum."
+  }
+}

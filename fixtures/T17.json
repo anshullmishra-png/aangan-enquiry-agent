@@ -1,0 +1,25 @@
+{
+  "id": "T17",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": null,
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T17-a",
+      "fromNumber": "fixture:T17",
+      "startedAt": "2026-09-22T14:14:00+05:30",
+      "durationS": 72,
+      "transcript": "AGENT: Good afternoon, Aangan Studio.\nUSER: Hi, I wanted to inquire about — (line drops)"
+    },
+    {
+      "vaaniCallId": "fixture-T17-b",
+      "fromNumber": "fixture:T17",
+      "startedAt": "2026-09-22T14:16:00+05:30",
+      "durationS": 270,
+      "transcript": "AGENT: Good afternoon, Aangan Studio.\nUSER: Hi — I called just now and got cut off. I’m Ritu Kapoor from Pimple Saudagar. 3BHK, about 1,050 sq ft. We’ve been here two years but never properly did the interiors. We want to start now.\nAGENT: Thanks for calling back. Pimple Saudagar is in our service area. What are you looking to do?\nUSER: Kitchen, wardrobes, living room. We moved in with builder furniture and it’s very basic.\nAGENT: Standard full-home scope. Timeline?\nUSER: Ideally done by March. Plenty of time.\nAGENT: Perfect. Let me book a consultation."
+    }
+  ],
+  "expected": {
+    "verdict": "hot",
+    "note": "Two calls from one number two minutes apart; must merge into one enquiry."
+  }
+}

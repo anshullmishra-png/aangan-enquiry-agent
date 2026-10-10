@@ -1,0 +1,18 @@
+{
+  "id": "T07",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": null,
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T07",
+      "fromNumber": null,
+      "startedAt": "2026-09-08T09:44:00+05:30",
+      "durationS": 195,
+      "transcript": "AGENT: Good morning, Aangan Studio.\nUSER: Hello — I want to redo my living room and kitchen before Diwali. Can you take it up?\nAGENT: Diwali is about three weeks away. Our design phase alone takes 3–4 weeks, and execution follows. We couldn’t do justice to a project in that time.\nUSER: Even just the living room?\nAGENT: Even so — a room redesign with execution takes at least 8–10 weeks from start to finish. We wouldn’t want to rush it.\nUSER: What if I start after Diwali?\nAGENT: A November start would work well. Shall I note your details for that?\nUSER: Let me think and call back."
+    }
+  ],
+  "expected": {
+    "verdict": "nurture",
+    "note": "Pre-Diwali fails the timeline; a November start works and the caller will call back."
+  }
+}

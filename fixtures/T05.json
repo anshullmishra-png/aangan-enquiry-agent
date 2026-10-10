@@ -1,0 +1,17 @@
+{
+  "id": "T05",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": null,
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T05",
+      "fromNumber": null,
+      "startedAt": "2026-09-05T10:52:00+05:30",
+      "durationS": 404,
+      "transcript": "AGENT: Good morning, Aangan Studio.\nUSER: Hi, this is Aarti Mehta. Vikram Agarwal asked me to call — he’s a close friend of Nikhil’s.\nAGENT: Of course, thank you. What are you looking for?\nUSER: We have a 4BHK in Koregaon Park — about 2,400 sq ft carpet. Complete redesign. New flooring, kitchen, all four bedrooms. We’ve already moved out temporarily.\nAGENT: That’s a significant project. Do you have a timeline?\nUSER: We want to move back in by February. About 4 months.\nAGENT: That should work well. Would you prefer a site visit for the consultation?\nUSER: Yes please — Vikram said your team does that.\nAGENT: Absolutely. Can I check your availability for early next week?"
+    }
+  ],
+  "expected": {
+    "verdict": "hot"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "T01",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": null,
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T01",
+      "fromNumber": null,
+      "startedAt": "2026-09-02T10:23:00+05:30",
+      "durationS": 252,
+      "transcript": "AGENT: Good morning, Aangan Studio.\nUSER: Hi, I’m Priya. I got your number from a friend — Shruti Joshi. She had her flat done by you in Aundh.\nAGENT: Of course — thank you for calling. What are you looking to do?\nUSER: We have a 3BHK in Kothrud — Dahanukar Colony. We bought it two years ago and it still looks like the builder flat. We want to redo the whole thing — kitchen, living room, both bedrooms.\nAGENT: That sounds like a complete redesign. How big is the apartment?\nUSER: About 1,400 sq ft carpet.\nAGENT: And your timeline?\nUSER: We’d like to be done by March. We’re in no rush.\nAGENT: Perfect. Are you the owner?\nUSER: Yes — myself and my husband. He knows we’re calling and is happy to go ahead.\nAGENT: Lovely. Can I take your number and schedule a consultation?\nUSER: Sure. (gives number)"
+    }
+  ],
+  "expected": {
+    "verdict": "hot"
+  }
+}

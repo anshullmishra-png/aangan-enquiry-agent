@@ -1,0 +1,22 @@
+{
+  "id": "T14",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": "Caller is son. Owners are parents; both will attend consultation. Decision with parents.",
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T14",
+      "fromNumber": null,
+      "startedAt": "2026-09-17T11:41:00+05:30",
+      "durationS": 295,
+      "transcript": "AGENT: Good morning, Aangan Studio.\nUSER: Hi — I wanted to inquire about an interior project for my parents. They have a 3BHK in Hadapsar — new possession. They want a proper design.\nAGENT: That sounds good. Will your parents be involved in the decision?\nUSER: Yes — I’m doing the initial checking. They don’t really use phones much. I’ll tell them about the consultation and they’ll decide.\nAGENT: Sure — just so we know: your parents would be at the consultation, right? Our designers like to understand the brief directly from the people who’ll live in the space.\nUSER: Yes, they would come. I’m just calling to see if it’s worth pursuing.\nAGENT: Absolutely. Should I note your details and explain what the consultation involves?\nUSER: Please. (gives number)"
+    }
+  ],
+  "expected": {
+    "verdict": "hot",
+    "note": "Son calling for parents; decision-maker unclear, flag not decline.",
+    "criteria": {
+      "decision_maker": "unclear"
+    },
+    "flagsRequired": true
+  }
+}

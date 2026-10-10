@@ -1,0 +1,21 @@
+{
+  "id": "T10",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": null,
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T10",
+      "fromNumber": null,
+      "startedAt": "2026-09-11T14:04:00+05:30",
+      "durationS": 220,
+      "transcript": "AGENT: Good afternoon, Aangan Studio.\nUSER: Hi. I have a 1BHK in Kharadi — about 550 sq ft. I want to do the kitchen and one bedroom. My budget is 1 to 1.5 lakh maximum for everything. Is that possible with you?\nAGENT: I appreciate you sharing that. For a kitchen redesign and a bedroom with full execution — materials, furniture, and contractor work — 1 to 1.5 lakh would be significantly below what a project of that scope would cost with us.\nUSER: Even for one bedroom?\nAGENT: Even for one room. I wouldn’t want to bring you to a consultation if the numbers don’t align. I’d suggest checking with local contractors who work at that price point.\nUSER: Okay, thank you for being straight."
+    }
+  ],
+  "expected": {
+    "verdict": "decline",
+    "note": "Volunteered budget far below scope.",
+    "criteria": {
+      "budget": "fail"
+    }
+  }
+}

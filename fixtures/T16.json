@@ -1,0 +1,19 @@
+{
+  "id": "T16",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": "Enquiry originally received Monday — no follow-up. Re-logged Friday. Caller frustrated. Handle with care.",
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T16",
+      "fromNumber": null,
+      "startedAt": "2026-09-19T10:38:00+05:30",
+      "durationS": 318,
+      "transcript": "AGENT: Good afternoon, Aangan Studio.\nUSER: Hi — I’d called on Monday about a project. Someone said they’d get back to me. It’s been two days.\nAGENT: I’m very sorry. Can I get your name?\nUSER: Girish Nair. I called Monday afternoon. I told someone about my 3BHK in Viman Nagar and gave my number.\nAGENT: I apologise — I don’t see a note. Can you give me your details again? I’ll book the consultation directly now so it doesn’t slip again.\nUSER: This is not a good sign if you forget before you even start.\nAGENT: You’re absolutely right, and I’m sorry. Let me make this right now."
+    }
+  ],
+  "expected": {
+    "verdict": "hot",
+    "note": "Prior enquiry dropped by the studio; flag 'handle with care'.",
+    "flagsRequired": true
+  }
+}

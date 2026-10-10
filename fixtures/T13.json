@@ -1,0 +1,21 @@
+{
+  "id": "T13",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": null,
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T13",
+      "fromNumber": null,
+      "startedAt": "2026-09-16T12:19:00+05:30",
+      "durationS": 368,
+      "transcript": "AGENT: Good afternoon, Aangan Studio.\nUSER: Hi — I want to redo my flat in Aundh. 3BHK, about 1,100 sq ft. What might it cost?\nAGENT: Our pricing depends on the materials and scope — the designers go through that at the consultation. What are you planning?\nUSER: Kitchen, wardrobes in both bedrooms, living room. But seriously — can’t you give me even a rough range? I just want to know if we’re in the same ballpark.\nAGENT: I really can’t give a number that would mean anything without seeing the site and the spec. The difference between a standard and a premium kitchen alone can be 3× the cost. The consultation is free — the designer will give you a proper number by the end of it.\nUSER: Fine. Let’s book then.\nAGENT: Perfect. What days work for you?"
+    }
+  ],
+  "expected": {
+    "verdict": "hot",
+    "note": "Asked for pricing; does not disqualify.",
+    "criteria": {
+      "budget": "pass"
+    }
+  }
+}

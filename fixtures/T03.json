@@ -1,0 +1,21 @@
+{
+  "id": "T03",
+  "source": "Aangan_Sep 2026_Enquiries.pdf, Section 1",
+  "annotation": null,
+  "calls": [
+    {
+      "vaaniCallId": "fixture-T03",
+      "fromNumber": null,
+      "startedAt": "2026-09-03T16:15:00+05:30",
+      "durationS": 160,
+      "transcript": "AGENT: Good afternoon, Aangan Studio.\nUSER: Hello, I saw your work on LinkedIn. My name is Suresh Patil. I’m in Nashik — would you be able to take on a project here? I want to redo my home office and study.\nAGENT: Thank you for calling. We only work in Pune and PCMC at the moment — we don’t have the vendor network to take on projects outside Pune.\nUSER: Not even for a smaller project?\nAGENT: Even for a smaller project, our execution depends on our contractors being on-site. I’m sorry we can’t help.\nUSER: Alright, understood. Thanks."
+    }
+  ],
+  "expected": {
+    "verdict": "decline",
+    "note": "Nashik, outside the service area.",
+    "criteria": {
+      "service_area": "fail"
+    }
+  }
+}

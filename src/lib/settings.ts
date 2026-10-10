@@ -6,7 +6,7 @@ import { getDb, schema } from "@/lib/db";
 // or invalid value reads as null and the feature that needs it reports itself as not configured.
 export const settingSchemas = {
   calendly_event_type_uri: z.string().url().startsWith("https://api.calendly.com/event_types/"),
-  /** How far ahead the booking step may look for a slot (open item 6). Calendly allows 31 days per lookup. */
+  /** How far ahead the booking step may look for a slot: 14 days (decided 2026-10-10). Calendly allows 31 per lookup. */
   booking_horizon_days: z.number().int().min(1).max(31),
   vaani_rate: z.object({ inr_per_minute: z.number().nonnegative(), source: z.string().optional() }),
   gemini_pricing: z.object({

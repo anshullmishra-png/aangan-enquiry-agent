@@ -1,7 +1,7 @@
 {
   "_comment": "Copy to seed/settings.json, fill every null, then run npm run db:seed:settings. Published prices checked 2026-10-10; confirm before use.",
   "calendly_event_type_uri": null,
-  "booking_horizon_days": null,
+  "booking_horizon_days": 14,
   "vaani_rate": { "inr_per_minute": 5, "source": "vaaniresearch.com developer pricing, 'Rs 5 per minute, all-in'. Confirm your contracted rate." },
   "gemini_pricing": {
     "model": "gemini-3.5-flash-lite",

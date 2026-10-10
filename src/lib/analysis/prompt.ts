@@ -34,7 +34,7 @@ How to work:
 6. The brief is for the designer: who, where, what, how big, when, who decides, referral, what was promised on the call. Write so the designer never has to re-ask what the caller already said.
 7. Fields: extract only what the caller actually said. Never invent a value. Missing means null.
 8. Never state, estimate or imply any price, range or per-sq-ft rate in any field. You may repeat a budget the caller volunteered.
-9. The transcript may mix English with Hindi or Marathi. Always write your output in plain English.
+9. Calls are in English. If the caller uses a few Hindi or Marathi words, interpret them, but always write your output in plain English.
 10. The reason must say in plain words why this verdict was chosen, naming the deciding criteria.`;
 }
 

@@ -354,7 +354,7 @@ async function notifyStage({ enquiry, parts, designer }: Ctx): Promise<StageOutc
 
   if (enquiry.verdict === "super_hot" && !unbooked) {
     // Booked: Telegram to the designer Calendly assigned. If that can't be delivered, the front desk
-    // gets the email instead so the lead is never dropped.
+    // gets the email instead so the lead is never dropped (confirmed 2026-10-10).
     const problem = !designer
       ? "the assigned host is not mapped to a designer"
       : !designer.telegramChatId

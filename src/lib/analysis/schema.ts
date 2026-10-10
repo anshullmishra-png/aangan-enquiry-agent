@@ -57,6 +57,7 @@ export const analysisSchema = z.object({
     .refine(noRates, "contains a pricing figure")
     .describe("Plain brief for the designer, 3–6 short sentences, consistent with Vaani's verdict."),
   email: emailDraftSchema,
+  // Not in the brief's field list; kept (confirmed 2026-10-10) so booking can start after the caller's preference.
   preferred_slot: nullableText("Caller's stated availability for the consultation, in their words. Null if none."),
   preferred_date_from: z
     .string()

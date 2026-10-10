@@ -263,7 +263,7 @@ async function hubspotStage({ enquiry, primary }: Ctx): Promise<StageOutcome> {
 }
 
 /** Hot and super hot leads only. A lead that cannot be booked is marked unbooked, never dropped. */
-async function bookStage({ enquiry }: Ctx): Promise<StageOutcome> {
+async function bookStage({ enquiry, primary }: Ctx): Promise<StageOutcome> {
   if (!BOOKED_VERDICTS.has(enquiry.verdict!)) {
     if (enquiry.bookingStatus !== "not_needed") await updateEnquiry(enquiry.id, { bookingStatus: "not_needed" });
     return { status: "skipped", note: `no booking for ${enquiry.verdict}` };
@@ -278,7 +278,9 @@ async function bookStage({ enquiry }: Ctx): Promise<StageOutcome> {
 
   const f = enquiry.fields;
   if (!f?.email_if_given || !f.email_confirmed) return unbooked("No confirmed email from the call, so Calendly cannot book it.");
-  if (!f.name) return unbooked("No caller name from the call, and Calendly needs one to book.");
+  // Calendly needs a name; with none from the call, the phone number stands in (decided 2026-10-10).
+  const inviteeName = f.name ?? f.phone ?? primary.fromNumber;
+  if (!inviteeName) return unbooked("No caller name or phone number, and Calendly needs a name to book.");
   if (!calendlyConfigured()) return unbooked("Calendly is not set up (CALENDLY_PAT).", "blocked");
   const eventType = await getSetting("calendly_event_type_uri");
   if (!eventType) return unbooked("The Calendly team event type is not set (setting calendly_event_type_uri).", "blocked");
@@ -294,7 +296,7 @@ async function bookStage({ enquiry }: Ctx): Promise<StageOutcome> {
   try {
     const slots = await availableTimes(eventType, notBefore, horizonEnd);
     if (!slots.length) return unbooked(`No free consultation slot in Calendly within ${horizon} days.`);
-    const booking = await bookInvitee({ eventTypeUri: eventType, start: slots[0], name: f.name, email: f.email_if_given });
+    const booking = await bookInvitee({ eventTypeUri: eventType, start: slots[0], name: inviteeName, email: f.email_if_given });
 
     const db = await getDb();
     const [designer] = booking.hostUserUri

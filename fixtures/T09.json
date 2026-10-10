@@ -12,7 +12,9 @@
     }
   ],
   "expected": {
-    "verdict": "escalate",
+    "verdicts": [
+      "escalate"
+    ],
     "note": "Existing client complaint about an unresponsive designer."
   }
 }

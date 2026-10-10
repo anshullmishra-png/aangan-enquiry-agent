@@ -12,11 +12,10 @@
     }
   ],
   "expected": {
-    "verdict": "hot",
-    "note": "Son calling for parents; decision-maker unclear, flag not decline.",
-    "criteria": {
-      "decision_maker": "unclear"
-    },
-    "flagsRequired": true
+    "verdicts": [
+      "hot"
+    ],
+    "note": "Caller is the son checking for the parents; decision-maker unclear, so note it, do not decline.",
+    "notesRequired": true
   }
 }

@@ -12,7 +12,9 @@
     }
   ],
   "expected": {
-    "verdict": "decline",
+    "verdicts": [
+      "decline"
+    ],
     "note": "Restaurant is out of scope."
   }
 }

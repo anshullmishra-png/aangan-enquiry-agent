@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/lib/db";
 import {
+  extractRanking,
   fetchCallDetails,
   findCallInHistory,
   isInbound,
@@ -27,6 +28,8 @@ const ppData = z
     summary: z.string().nullish(),
     end_reason: z.string().nullish(),
     recording_url: z.string().nullish(),
+    dispositions: z.unknown().optional(),
+    entities: z.unknown().optional(),
   })
   .passthrough();
 const postprocessing = z.object({ call_id: z.string().nullish(), data: ppData.nullish() }).passthrough();
@@ -89,7 +92,13 @@ export async function POST(req: Request) {
           const history = vaaniConfigured() ? await findCallInHistory(callId).catch(() => null) : null;
           if (history && !isInbound(history)) return;
           let transcript = data.transcript ?? null;
-          if (!transcript && vaaniConfigured()) transcript = (await fetchCallDetails(callId)).transcription ?? null;
+          let ranking = extractRanking({ dispositions: data.dispositions, entities: data.entities });
+          // Fall back to call_details if the webhook lacked the transcript or the ranking.
+          if ((!transcript || !ranking.label) && vaaniConfigured()) {
+            const details = await fetchCallDetails(callId);
+            transcript ??= details.transcription ?? null;
+            if (!ranking.label) ranking = extractRanking({ entity: details.entity, conversationEval: details.conversation_eval, evalTag: details.call_eval_tag });
+          }
           const result = await ingestCall(
             normalizeVaaniCall({
               callId,
@@ -98,6 +107,8 @@ export async function POST(req: Request) {
               durationMsFromWebhook: data.call_duration ?? null,
               fromNumberFromWebhook: existing?.fromNumber ?? null,
               startedAtFromWebhook: existing?.startedAt ?? null,
+              summary: data.summary ?? null,
+              ranking,
               raw: { call_postprocessing: json, ...(history ? { call_history: history } : {}) },
             }),
           );

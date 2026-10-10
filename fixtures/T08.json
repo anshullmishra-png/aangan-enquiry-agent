@@ -12,7 +12,9 @@
     }
   ],
   "expected": {
-    "verdict": "missed",
-    "note": "Missed call, no voicemail."
+    "verdicts": [
+      "missed"
+    ],
+    "note": "Set by the app: missed call, no voicemail."
   }
 }

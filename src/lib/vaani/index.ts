@@ -93,7 +93,13 @@ const historyPage = z.object({
 });
 
 const callDetails = z
-  .object({ transcription: z.string().nullish(), summary: z.string().nullish() })
+  .object({
+    transcription: z.string().nullish(),
+    summary: z.string().nullish(),
+    entity: z.unknown().optional(),
+    conversation_eval: z.unknown().optional(),
+    call_eval_tag: z.string().nullish(),
+  })
   .passthrough();
 
 async function vaaniGet<T>(path: string, schema: z.ZodType<T>): Promise<T> {
@@ -125,6 +131,35 @@ export async function fetchCallDetails(callId: string) {
   return vaaniGet(`/api/call_details/${encodeURIComponent(callId)}`, callDetails);
 }
 
+// ---------- Ranking ----------
+// Vaani ranks the lead in its post-call analysis: a prompt-based disposition with tags
+// (super_hot, hot, nurture, decline, escalate) and a data point for the one-line reason. They arrive in
+// call_postprocessing as flat maps, `data.dispositions` and `data.entities`. call_details has `entity`
+// but no documented `dispositions`, so the polling path also looks there. Names are configurable.
+
+const verdictKey = () => process.env.VAANI_VERDICT_FIELD || "lead_verdict";
+const reasonKey = () => process.env.VAANI_REASON_FIELD || "verdict_reason";
+const scoreKey = () => process.env.VAANI_SCORE_FIELD || "";
+
+const asMap = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const asText = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" || typeof v === "boolean" ? String(v) : null);
+
+export function extractRanking(sources: { dispositions?: unknown; entities?: unknown; entity?: unknown; conversationEval?: unknown; evalTag?: unknown }) {
+  const d = asMap(sources.dispositions);
+  const e = { ...asMap(sources.entity), ...asMap(sources.entities) };
+  const label = asText(d[verdictKey()]) ?? asText(e[verdictKey()]);
+  const reason = asText(e[reasonKey()]) ?? asText(d[reasonKey()]);
+  const rawScore = scoreKey() ? (d[scoreKey()] ?? e[scoreKey()]) : undefined;
+  const score = rawScore != null && Number.isFinite(Number(rawScore)) ? Math.round(Number(rawScore)) : null;
+  const raw = {
+    dispositions: sources.dispositions ?? null,
+    entities: sources.entities ?? sources.entity ?? null,
+    ...(sources.conversationEval ? { conversation_eval: sources.conversationEval } : {}),
+    ...(sources.evalTag ? { call_eval_tag: sources.evalTag } : {}),
+  };
+  return { label, reason, score, raw };
+}
+
 // Vaani timestamps in call-history carry no zone in the docs' examples; we treat them as UTC.
 const parseTime = (s: string | null | undefined) => {
   if (!s) return null;
@@ -142,6 +177,8 @@ export function normalizeVaaniCall(input: {
   durationMsFromWebhook?: number | null;
   fromNumberFromWebhook?: string | null;
   startedAtFromWebhook?: Date | null;
+  summary?: string | null;
+  ranking: ReturnType<typeof extractRanking> | null;
   raw: Record<string, unknown>;
 }): NormalizedEnquiry {
   const h = input.history;
@@ -167,6 +204,8 @@ export function normalizeVaaniCall(input: {
     durationS,
     answeredInS: dialing && picked ? Math.max(0, Math.round((picked.getTime() - dialing.getTime()) / 1000)) : null,
     transcript: input.transcript,
+    summary: input.summary ?? h?.call_summary ?? null,
+    ranking: input.ranking,
     providerCost: h?.call_cost != null ? { quantity: h.call_cost, unit: "vaani_credits" } : null,
     raw: input.raw,
   };

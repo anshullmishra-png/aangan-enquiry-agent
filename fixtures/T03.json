@@ -12,10 +12,9 @@
     }
   ],
   "expected": {
-    "verdict": "decline",
-    "note": "Nashik, outside the service area.",
-    "criteria": {
-      "service_area": "fail"
-    }
+    "verdicts": [
+      "decline"
+    ],
+    "note": "Nashik, outside the service area."
   }
 }

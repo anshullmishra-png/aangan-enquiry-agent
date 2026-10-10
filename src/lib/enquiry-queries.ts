@@ -20,11 +20,13 @@ export function summarise(latest: Partial<Record<Stage, PipelineEvent>>): Pipeli
   return "done";
 }
 
-export async function listEnquiries(opts: { verdict?: string; from?: Date; to?: Date; q?: string; limit?: number }) {
+export async function listEnquiries(opts: { verdict?: string; designerId?: string; booking?: string; from?: Date; to?: Date; q?: string; limit?: number }) {
   const db = await getDb();
   const conds = [isNull(schema.calls.mergedIntoCallId)];
   if (opts.verdict === "pending") conds.push(isNull(schema.enquiries.verdict));
   else if (opts.verdict && (VERDICTS as readonly string[]).includes(opts.verdict)) conds.push(eq(schema.enquiries.verdict, opts.verdict as Verdict));
+  if (opts.designerId && /^[0-9a-f-]{36}$/i.test(opts.designerId)) conds.push(eq(schema.enquiries.designerId, opts.designerId));
+  if (opts.booking === "unbooked") conds.push(eq(schema.enquiries.bookingStatus, "unbooked"));
   if (opts.from) conds.push(gte(schema.calls.startedAt, opts.from));
   if (opts.to) conds.push(lt(schema.calls.startedAt, opts.to));
   if (opts.q?.trim()) {
@@ -81,4 +83,9 @@ export async function getEnquiryDetail(id: string) {
     .from(schema.costLines)
     .where(inArray(schema.costLines.callId, calls.map((c) => c.id)));
   return { ...row, calls, events, costs };
+}
+
+export async function listDesigners() {
+  const db = await getDb();
+  return db.select({ id: schema.designers.id, name: schema.designers.name }).from(schema.designers).orderBy(asc(schema.designers.name));
 }

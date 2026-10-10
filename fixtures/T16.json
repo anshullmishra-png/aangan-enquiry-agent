@@ -12,8 +12,11 @@
     }
   ],
   "expected": {
-    "verdict": "hot",
-    "note": "Prior enquiry dropped by the studio; flag 'handle with care'.",
-    "flagsRequired": true
+    "verdicts": [
+      "hot",
+      "super_hot"
+    ],
+    "note": "Prior enquiry was dropped by the studio; note \"handle with care\".",
+    "notesRequired": true
   }
 }

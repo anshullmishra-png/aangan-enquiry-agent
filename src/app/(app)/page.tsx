@@ -83,7 +83,8 @@ function Tile({ label, value, sub, href }: { label: string; value: string; sub?:
 }
 
 function KpiRow({ m }: { m: DashboardMetrics }) {
-  const hot = m.verdicts.hot;
+  const superHot = m.verdicts.super_hot;
+  const b = m.booking;
   return (
     <section aria-label="Key numbers" className="grid grid-cols-2 gap-px border border-stone-2 bg-stone-2 lg:grid-cols-4">
       <Tile
@@ -95,13 +96,34 @@ function KpiRow({ m }: { m: DashboardMetrics }) {
           </>
         }
       />
-      <Tile label="Hot leads" value={String(hot)} sub={`${pct(hot, m.enquiries)} of ${m.enquiries} enquiries`} href="/enquiries?verdict=hot" />
+      <Tile
+        label="Super hot leads"
+        value={String(superHot)}
+        sub={`${pct(superHot, m.enquiries)} of ${m.enquiries} enquiries · ${m.verdicts.hot} hot`}
+        href="/enquiries?verdict=super_hot"
+      />
       <Tile
         label="Handoff speed (median)"
         value={duration(m.handoff.medianMs)}
-        sub={m.handoff.hotTotal ? `${m.handoff.hotWithin5} of ${m.handoff.hotTotal} hot leads notified within 5 min` : "No hot leads yet"}
+        sub={
+          m.handoff.superHotTotal
+            ? `${m.handoff.superHotWithin5} of ${m.handoff.superHotTotal} super hot leads notified within 5 min`
+            : "No super hot leads yet"
+        }
       />
-      <Tile label="Callbacks booked" value={String(m.booked)} sub={hot ? `${pct(m.booked, hot)} of hot leads` : undefined} />
+      <Tile
+        label="Callbacks booked"
+        value={String(b.booked)}
+        sub={
+          b.unbooked ? (
+            <Link href="/enquiries?booking=unbooked" className="font-medium text-alert underline underline-offset-4">
+              {b.unbooked} hot or super hot unbooked
+            </Link>
+          ) : b.bookable ? (
+            "No unbooked hot leads"
+          ) : undefined
+        }
+      />
     </section>
   );
 }
@@ -109,7 +131,7 @@ function KpiRow({ m }: { m: DashboardMetrics }) {
 function Bar({ label, value, max, display, href }: { label: string; value: number; max: number; display: string; href?: string }) {
   const width = max ? Math.max((value / max) * 100, value ? 1.5 : 0) : 0;
   const row = (
-    <div className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-4 py-3" title={`${label}: ${display}`}>
+    <div className="grid grid-cols-[7rem_1fr_auto] items-center gap-4 py-3" title={`${label}: ${display}`}>
       <span className="text-sm font-medium">{label}</span>
       <span className="relative h-2 bg-bone" aria-hidden>
         <span className="absolute inset-y-0 left-0 bg-ink" style={{ width: `${width}%`, borderRadius: "0 4px 4px 0" }} />
@@ -160,7 +182,7 @@ function Costs({ m }: { m: DashboardMetrics }) {
         {[
           ["Total", inr(c.total)],
           ["Per call", inr(c.perCall, 2)],
-          ["Per hot lead", inr(c.perHot)],
+          ["Per super hot lead", inr(c.perSuperHot)],
         ].map(([label, value]) => (
           <div key={label} className="bg-paper p-4 md:p-6">
             <p className="micro mb-3 text-ink/60">{label}</p>

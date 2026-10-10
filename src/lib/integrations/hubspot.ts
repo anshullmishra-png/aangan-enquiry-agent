@@ -39,7 +39,8 @@ export type ContactProps = {
   phone: string;
   firstname?: string | null;
   aangan_verdict: string;
-  aangan_score: number | null;
+  /** Only when Vaani returns a score. */
+  aangan_score?: number;
   aangan_source: "phone";
   aangan_summary: string;
   aangan_transcript_url: string;

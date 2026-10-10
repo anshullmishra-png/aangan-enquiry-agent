@@ -11,20 +11,34 @@ export function Wordmark({ size = "md", tone = "ink" }: { size?: "md" | "lg"; to
 }
 
 const VERDICT_STYLE: Record<Verdict, string> = {
-  hot: "bg-clay text-paper border-clay",
+  super_hot: "bg-clay text-paper border-clay",
+  hot: "bg-transparent text-clay border-clay",
   escalate: "bg-ink text-paper border-ink",
   nurture: "bg-transparent text-sage border-sage",
   decline: "bg-bone text-ink/70 border-stone-2",
   missed: "bg-transparent text-ink/60 border-stone-2 border-dashed",
+  unclassified: "bg-transparent text-brass border-brass border-dashed",
 };
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
+  super_hot: "Super hot",
   hot: "Hot",
   nurture: "Nurture",
   decline: "Decline",
   escalate: "Escalate",
   missed: "Missed",
+  unclassified: "Unclassified",
 };
+
+/** Red marker for a hot or super hot lead that could not be booked. */
+export function UnbookedMarker() {
+  return (
+    <span className="micro inline-flex h-6 items-center gap-1.5 bg-alert px-2 text-paper">
+      <span aria-hidden className="inline-block size-1.5 rounded-full bg-paper" />
+      Unbooked
+    </span>
+  );
+}
 
 export function VerdictBadge({ verdict }: { verdict: Verdict | null }) {
   if (!verdict) return <span className="micro inline-flex h-6 items-center border border-stone-2 px-2 text-ink/50">Pending</span>;

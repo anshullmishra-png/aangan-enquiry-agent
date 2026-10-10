@@ -12,7 +12,9 @@
     }
   ],
   "expected": {
-    "verdict": "decline",
+    "verdicts": [
+      "decline"
+    ],
     "note": "180 sq ft is below the commercial minimum."
   }
 }

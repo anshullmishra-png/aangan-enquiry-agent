@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import { fetchCallDetails, isInbound, listRecentCalls, normalizeVaaniCall, vaaniConfigured } from "@/lib/vaani";
+import { extractRanking, fetchCallDetails, isInbound, listRecentCalls, normalizeVaaniCall, vaaniConfigured } from "@/lib/vaani";
 import { ingestCall, processEnquiry } from "@/lib/pipeline";
 
 /** Safety net for missed webhooks: pick up finished inbound calls we have not stored yet. */
@@ -15,7 +15,14 @@ export async function pollVaani(): Promise<{ ingested: number }> {
     if (existing?.transcript != null) continue;
     const details = await fetchCallDetails(c.call_id);
     const result = await ingestCall(
-      normalizeVaaniCall({ callId: c.call_id, history: c, transcript: details.transcription ?? "", raw: { call_history: c, polled: true } }),
+      normalizeVaaniCall({
+        callId: c.call_id,
+        history: c,
+        transcript: details.transcription ?? "",
+        summary: details.summary ?? null,
+        ranking: extractRanking({ entity: details.entity ?? c.call_entity, conversationEval: details.conversation_eval, evalTag: details.call_eval_tag ?? c.call_eval_tag }),
+        raw: { call_history: c, polled: true },
+      }),
     );
     if (!result.duplicate) {
       ingested++;

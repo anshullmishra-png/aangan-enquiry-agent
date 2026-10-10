@@ -12,10 +12,9 @@
     }
   ],
   "expected": {
-    "verdict": "decline",
-    "note": "Advice only, no execution.",
-    "criteria": {
-      "real_project": "fail"
-    }
+    "verdicts": [
+      "decline"
+    ],
+    "note": "Advice only, no execution."
   }
 }

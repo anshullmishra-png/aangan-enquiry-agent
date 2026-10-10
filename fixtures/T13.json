@@ -12,10 +12,10 @@
     }
   ],
   "expected": {
-    "verdict": "hot",
-    "note": "Asked for pricing; does not disqualify.",
-    "criteria": {
-      "budget": "pass"
-    }
+    "verdicts": [
+      "hot",
+      "super_hot"
+    ],
+    "note": "Asked for pricing, which does not disqualify."
   }
 }

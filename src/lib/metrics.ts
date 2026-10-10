@@ -17,18 +17,13 @@ export async function dashboardMetrics({ from, to }: Range) {
   const db = await getDb();
 
   const callRows = await db
-    .select({ id: schema.calls.id, startedAt: schema.calls.startedAt, transcript: schema.calls.transcript })
+    .select({ id: schema.calls.id, startedAt: schema.calls.startedAt })
     .from(schema.calls)
     .where(and(gte(schema.calls.startedAt, from), lt(schema.calls.startedAt, to), isNotNull(schema.calls.transcript)));
   const inHours = callRows.filter((c) => c.startedAt && isInHours(c.startedAt)).length;
 
   const enquiryRows = await db
-    .select({
-      verdict: schema.enquiries.verdict,
-      handoffMs: schema.enquiries.handoffMs,
-      calendarEventId: schema.enquiries.calendarEventId,
-      startedAt: schema.calls.startedAt,
-    })
+    .select({ verdict: schema.enquiries.verdict, handoffMs: schema.enquiries.handoffMs, bookingStatus: schema.enquiries.bookingStatus })
     .from(schema.enquiries)
     .innerJoin(schema.calls, eq(schema.calls.id, schema.enquiries.callId))
     .where(and(gte(schema.calls.startedAt, from), lt(schema.calls.startedAt, to)));
@@ -39,9 +34,10 @@ export async function dashboardMetrics({ from, to }: Range) {
     if (e.verdict) verdicts[e.verdict]++;
     else pending++;
   }
-  const hot = enquiryRows.filter((e) => e.verdict === "hot");
-  const hotNotified = hot.filter((e) => e.handoffMs != null);
+  const superHot = enquiryRows.filter((e) => e.verdict === "super_hot");
+  const superHotNotified = superHot.filter((e) => e.handoffMs != null);
   const handoffs = enquiryRows.map((e) => e.handoffMs).filter((x): x is number => x != null);
+  const bookable = enquiryRows.filter((e) => e.verdict === "super_hot" || e.verdict === "hot");
 
   const costRows = await db
     .select({ kind: schema.costLines.kind, amountInr: schema.costLines.amountInr })
@@ -67,15 +63,19 @@ export async function dashboardMetrics({ from, to }: Range) {
     pending,
     handoff: {
       medianMs: median(handoffs),
-      hotTotal: hot.length,
-      hotWithin5: hotNotified.filter((e) => e.handoffMs! <= 5 * 60_000).length,
+      superHotTotal: superHot.length,
+      superHotWithin5: superHotNotified.filter((e) => e.handoffMs! <= 5 * 60_000).length,
     },
-    booked: enquiryRows.filter((e) => e.calendarEventId).length,
+    booking: {
+      booked: bookable.filter((e) => e.bookingStatus === "booked").length,
+      unbooked: bookable.filter((e) => e.bookingStatus === "unbooked").length,
+      bookable: bookable.length,
+    },
     cost: {
       total,
       byKind,
       perCall: callRows.length ? total / callRows.length : null,
-      perHot: hot.length ? total / hot.length : null,
+      perSuperHot: superHot.length ? total / superHot.length : null,
       missingRates,
     },
   };

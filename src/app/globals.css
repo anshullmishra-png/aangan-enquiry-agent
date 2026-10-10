@@ -11,6 +11,8 @@
   --color-clay: #b4583b;
   --color-sage: #6e7763;
   --color-brass: #a98b5d;
+  /* Not on the site: a deeper red reserved for "unbooked" alerts, so it reads apart from clay. */
+  --color-alert: #a3301c;
 
   --font-serif: var(--font-fraunces), "Times New Roman", serif;
   --font-sans: var(--font-inter), Arial, sans-serif;

@@ -3,30 +3,26 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getEnquiryDetail, latestByStage } from "@/lib/enquiry-queries";
-import { CRITERIA_KEYS, CRITERIA_LABELS } from "@/lib/analysis/schema";
 import { STAGES, type PipelineEvent, type Stage } from "@/lib/db/schema";
 import { parseTranscript } from "@/lib/transcript";
 import { formatIst, isInHours } from "@/lib/time";
 import { duration, inr } from "@/lib/format";
 import { hubspotRecordUrl } from "@/lib/integrations/hubspot";
-import { ErrorPanel, Notice, StatusDot, VerdictBadge } from "@/components/ui";
+import { ErrorPanel, Notice, StatusDot, UnbookedMarker, VERDICT_LABEL, VerdictBadge } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Enquiry" };
 export const dynamic = "force-dynamic";
 
 const STAGE_LABEL: Record<Stage, string> = {
   ingest: "Call received",
-  analyse: "Gemini analysis",
+  analyse: "Verdict and write-up",
   hubspot: "HubSpot",
+  book: "Calendly booking",
   notify: "Notification",
-  book: "Callback booking",
 };
 
-const CRITERION_STYLE = {
-  pass: "text-sage border-sage",
-  fail: "text-clay border-clay",
-  unclear: "text-brass border-brass",
-} as const;
+// Calendly has no documented deep link to one scheduled event in its web app; this opens the list.
+const CALENDLY_EVENTS_URL = "https://calendly.com/app/scheduled_events/user/me";
 
 export default async function EnquiryPage({ params, searchParams }: PageProps<"/enquiries/[id]">) {
   const { id } = await params;
@@ -47,10 +43,12 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
   const totalDuration = calls.reduce((s, c) => s + (c.durationS ?? 0), 0);
   const cost = costs.reduce((s, c) => s + Number(c.amountInr), 0);
   const notifyEvent = latest.notify;
-  const unsentEmail = (notifyEvent?.detail as { email?: { to: string | null; subject: string; text: string } } | null)?.email;
+  const notifyDetail = notifyEvent?.detail as { channel?: string; subject?: string; fallback?: string } | null;
   const hubspotContact = e.hubspotContactId ? hubspotRecordUrl("contact", e.hubspotContactId) : null;
   const hubspotDeal = e.hubspotDealId ? hubspotRecordUrl("deal", e.hubspotDealId) : null;
   const title = e.fields?.name ?? primary?.fromNumber ?? "Unknown caller";
+  const unbooked = e.bookingStatus === "unbooked";
+  const appSet = e.verdict === "missed" || e.verdict === "unclassified";
 
   return (
     <article>
@@ -58,11 +56,21 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
         <span aria-hidden>←</span> All enquiries
       </Link>
 
+      {unbooked && (
+        <div role="alert" className="mb-10 bg-alert px-6 py-5 text-paper">
+          <p className="micro mb-2 opacity-80">Not booked</p>
+          <p className="font-serif text-2xl leading-snug">This {e.verdict === "super_hot" ? "super hot" : "hot"} lead has no consultation booked.</p>
+          <p className="mt-2 text-sm leading-relaxed text-paper/85">
+            {e.bookingProblem ?? "The booking could not be made."} {e.resendEmailId ? "The front desk was emailed with [UNBOOKED]." : ""} Call the caller and book by hand.
+          </p>
+        </div>
+      )}
+
       <header className="mb-12 border-b border-stone-2 pb-10">
         <div className="mb-5 flex flex-wrap items-center gap-3">
           <VerdictBadge verdict={e.verdict} />
-          {e.score != null && <span className="micro text-ink/60">Score {e.score}/100</span>}
-          {e.pricingAsked && <span className="micro text-ink/60">· Asked about price</span>}
+          {unbooked && <UnbookedMarker />}
+          {e.score != null && <span className="micro text-ink/60">Vaani score {e.score}</span>}
         </div>
         <h1 className="font-serif text-4xl leading-tight tracking-tight md:text-5xl">{title}</h1>
         <p className="mt-4 text-sm leading-relaxed text-ink/70">
@@ -80,50 +88,30 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
 
       <div className="grid gap-16 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-20">
         <div className="min-w-0 space-y-14">
-          {/* Verdict */}
           <section aria-labelledby="why">
             <p id="why" className="eyebrow mb-4">
-              Why this verdict
+              {appSet ? `Why it is ${VERDICT_LABEL[e.verdict!].toLowerCase()}` : "Vaani's verdict and reason"}
             </p>
             {e.verdict ? (
-              <p className="font-serif text-2xl leading-snug">{e.reason}</p>
+              <>
+                <p className="font-serif text-2xl leading-snug">{e.verdictReason ?? "Vaani gave no reason."}</p>
+                <p className="mt-3 text-xs text-ink/50">{appSet ? "Set by this app, not by Vaani." : "Ranked by Vaani. This app does not change it."}</p>
+              </>
             ) : (
-              <p className="text-ink/70">Not analysed yet. See the pipeline on the right.</p>
+              <p className="text-ink/70">Not processed yet. See the pipeline on the right.</p>
             )}
           </section>
 
-          {/* Criteria */}
-          {e.criteria && (
-            <section aria-labelledby="criteria">
-              <h2 id="criteria" className="eyebrow mb-4">
-                The five criteria
+          {e.notes && (
+            <section aria-labelledby="notes">
+              <h2 id="notes" className="eyebrow mb-4">
+                Notes for the designer
               </h2>
-              <ul className="border-t border-stone-2">
-                {CRITERIA_KEYS.map((k) => {
-                  const c = e.criteria![k];
-                  return (
-                    <li key={k} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 border-b border-stone-2 py-4 sm:grid-cols-[11rem_5.5rem_1fr]">
-                      <span className="font-medium">{CRITERIA_LABELS[k]}</span>
-                      <span className={`micro inline-flex h-6 w-fit items-center border px-2 ${CRITERION_STYLE[c.status]}`}>{c.status}</span>
-                      <span className="col-span-2 text-sm leading-relaxed text-ink/70 sm:col-span-1">“{c.evidence}”</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          {/* Flags */}
-          {e.flags && (
-            <section aria-labelledby="flags">
-              <h2 id="flags" className="eyebrow mb-4">
-                Flags for the designer
-              </h2>
-              {e.flags.length ? (
+              {e.notes.length ? (
                 <ul className="space-y-2">
-                  {e.flags.map((f) => (
-                    <li key={f} className="border-l-2 border-brass bg-bone/60 px-4 py-3 text-sm leading-relaxed">
-                      {f}
+                  {e.notes.map((n) => (
+                    <li key={n} className="border-l-2 border-brass bg-bone/60 px-4 py-3 text-sm leading-relaxed">
+                      {n}
                     </li>
                   ))}
                 </ul>
@@ -133,7 +121,6 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
             </section>
           )}
 
-          {/* Brief */}
           {e.brief && (
             <section aria-labelledby="brief">
               <h2 id="brief" className="eyebrow mb-4">
@@ -143,7 +130,6 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
             </section>
           )}
 
-          {/* Caller fields */}
           <section aria-labelledby="caller">
             <h2 id="caller" className="eyebrow mb-4">
               Caller
@@ -153,6 +139,7 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
                 [
                   ["Name", e.fields?.name],
                   ["Phone", e.fields?.phone ?? primary?.fromNumber],
+                  ["Email", e.fields?.email_if_given ? `${e.fields.email_if_given} · ${e.fields.email_confirmed ? "confirmed on the call" : "not confirmed"}` : null],
                   ["Locality", e.fields?.locality],
                   ["Project type", e.fields?.project_type],
                   ["Scope", e.fields?.scope],
@@ -166,13 +153,12 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
               ).map(([label, value]) => (
                 <div key={label} className="border-b border-stone-2 py-3 sm:odd:pr-6">
                   <dt className="micro mb-1 text-ink/50">{label}</dt>
-                  <dd className={value ? "text-sm leading-relaxed" : "text-sm text-ink/40"}>{value ?? "Not given"}</dd>
+                  <dd className={value ? "text-sm leading-relaxed break-words" : "text-sm text-ink/40"}>{value ?? "Not given"}</dd>
                 </div>
               ))}
             </dl>
           </section>
 
-          {/* Transcript */}
           <section aria-labelledby="transcript">
             <h2 id="transcript" className="eyebrow mb-4">
               Transcript
@@ -204,9 +190,15 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
               })}
             </div>
           </section>
+
+          {e.rankingRaw && Object.keys(e.rankingRaw).length > 0 && (
+            <details className="border-t border-stone-2 pt-4 text-sm">
+              <summary className="micro cursor-pointer text-ink/60">{"Vaani's raw ranking payload"}</summary>
+              <pre className="mt-3 overflow-x-auto bg-bone/60 p-4 text-xs leading-relaxed">{JSON.stringify(e.rankingRaw, null, 2)}</pre>
+            </details>
+          )}
         </div>
 
-        {/* Side rail */}
         <aside className="space-y-12 lg:sticky lg:top-28 lg:self-start">
           <section aria-labelledby="pipeline" className="border border-stone-2 bg-bone/40 p-6">
             <h2 id="pipeline" className="eyebrow mb-5">
@@ -220,9 +212,31 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
             <form action={`/api/enquiries/${e.id}/retry`} method="post" className="mt-6 space-y-3">
               <button className="h-11 w-full bg-ink px-6 text-sm font-medium text-paper transition-colors hover:bg-ink/90">Retry pipeline</button>
               <label className="flex items-center gap-2 text-xs text-ink/60">
-                <input type="checkbox" name="reanalyse" value="1" className="accent-ink" /> Also re-run the Gemini analysis
+                <input type="checkbox" name="reanalyse" value="1" className="accent-ink" /> Also redo the write-up (Gemini)
               </label>
             </form>
+          </section>
+
+          <section aria-labelledby="booking">
+            <h2 id="booking" className="eyebrow mb-4">
+              Booking
+            </h2>
+            <dl className="space-y-3 text-sm">
+              <Row
+                label="Status"
+                value={e.bookingStatus === "booked" ? "Booked" : unbooked ? "Unbooked" : e.bookingStatus === "not_needed" ? "Not needed" : "Pending"}
+                tone={unbooked ? "alert" : undefined}
+              />
+              <Row label="Slot" value={e.bookedSlot ? formatIst(e.bookedSlot, "long") : "—"} />
+              <Row label="Designer (assigned by Calendly)" value={designer?.name ?? (e.bookingStatus === "booked" ? "Host not mapped" : "—")} />
+            </dl>
+            {e.bookingStatus === "booked" && e.bookingProblem && <p className="mt-3 text-xs leading-relaxed text-clay">{e.bookingProblem}</p>}
+            <div className="mt-5 flex flex-wrap gap-2">
+              {e.calendlyEventUri && <ExtLink href={CALENDLY_EVENTS_URL}>Calendly bookings</ExtLink>}
+              {hubspotContact && <ExtLink href={hubspotContact}>HubSpot contact</ExtLink>}
+              {hubspotDeal && <ExtLink href={hubspotDeal}>HubSpot deal</ExtLink>}
+              {e.hubspotContactId && !hubspotContact && <span className="text-xs text-ink/60">HubSpot contact {e.hubspotContactId}</span>}
+            </div>
           </section>
 
           <section aria-labelledby="delivery">
@@ -230,12 +244,11 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
               Delivery
             </h2>
             <dl className="space-y-3 text-sm">
-              <Row label="Designer" value={designer?.name ?? (e.verdict === "hot" ? "Not assigned" : "—")} />
               <Row
-                label={e.verdict === "hot" || e.verdict === "escalate" ? "Telegram" : "Email"}
+                label={e.telegramMessageId ? "Telegram" : "Email to front desk"}
                 value={
                   e.notifiedAt
-                    ? `Sent ${formatIst(e.notifiedAt)}${e.telegramMessageId ? ` · message ${e.telegramMessageId}` : ""}`
+                    ? `Sent ${formatIst(e.notifiedAt)}`
                     : notifyEvent?.status === "blocked"
                       ? "Not sent: waiting on setup"
                       : notifyEvent?.status === "failed"
@@ -243,29 +256,14 @@ export default async function EnquiryPage({ params, searchParams }: PageProps<"/
                         : "Not sent yet"
                 }
               />
+              {e.resendEmailId && <Row label="Resend id" value={e.resendEmailId} />}
+              {e.telegramMessageId && <Row label="Telegram message" value={e.telegramMessageId} />}
               <Row label="Handoff time" value={duration(e.handoffMs)} />
-              <Row label="Callback slot" value={e.bookedSlot ? `${formatIst(e.bookedSlot, "long")}` : "To be confirmed"} />
               <Row label="Cost of this enquiry" value={inr(cost, 2)} />
             </dl>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {hubspotContact && <ExtLink href={hubspotContact}>HubSpot contact</ExtLink>}
-              {hubspotDeal && <ExtLink href={hubspotDeal}>HubSpot deal</ExtLink>}
-              {e.hubspotContactId && !hubspotContact && <span className="text-xs text-ink/60">HubSpot contact {e.hubspotContactId}</span>}
-              {e.calendarEventUrl && <ExtLink href={e.calendarEventUrl}>Calendar event</ExtLink>}
-            </div>
+            {notifyDetail?.subject && <p className="mt-3 text-xs leading-relaxed text-ink/60">Subject: {notifyDetail.subject}</p>}
+            {notifyDetail?.fallback && <p className="mt-2 text-xs leading-relaxed text-clay">{notifyDetail.fallback} Emailed the front desk instead.</p>}
           </section>
-
-          {unsentEmail && (
-            <section aria-labelledby="unsent">
-              <h2 id="unsent" className="eyebrow mb-4">
-                Email (recorded, not sent)
-              </h2>
-              <div className="border border-stone-2 p-4 text-xs leading-relaxed">
-                <p className="mb-2 font-medium">{unsentEmail.subject}</p>
-                <pre className="font-sans whitespace-pre-wrap text-ink/70">{unsentEmail.text}</pre>
-              </div>
-            </section>
-          )}
         </aside>
       </div>
     </article>
@@ -290,11 +288,11 @@ function StageRow({ stage, event, attempts }: { stage: Stage; event: PipelineEve
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value, tone }: { label: string; value: string; tone?: "alert" }) {
   return (
     <div className="flex justify-between gap-4 border-b border-stone-2 pb-3">
       <dt className="text-ink/60">{label}</dt>
-      <dd className="text-right">{value}</dd>
+      <dd className={`text-right break-all ${tone === "alert" ? "font-medium text-alert" : ""}`}>{value}</dd>
     </div>
   );
 }

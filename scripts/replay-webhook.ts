@@ -1,6 +1,8 @@
-// npm run replay -- T01 [T17 ...] [--url http://localhost:3000] [--twice]
+// npm run replay -- T01 [T17 ...] [--url http://localhost:3000] [--twice] [--label some_label]
 // Sends a fixture to the running app as signed Vaani webhooks (call_started, then call_postprocessing),
 // exactly as Vaani would. --twice sends every postprocessing event a second time to prove idempotency.
+// The ranking sent as Vaani's is the fixture's expected verdict, unless --label overrides it (use an
+// unknown label to test "unclassified"). Field names follow VAANI_VERDICT_FIELD / VAANI_REASON_FIELD.
 // Fixture call ids get a per-run suffix so you can replay them more than once.
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -14,7 +16,11 @@ const args = process.argv.slice(2);
 const urlIdx = args.indexOf("--url");
 const base = urlIdx >= 0 ? args[urlIdx + 1] : process.env.APP_BASE_URL || "http://localhost:3000";
 const twice = args.includes("--twice");
-const ids = args.filter((a, i) => /^T\d+$/i.test(a) && args[i - 1] !== "--url").map((a) => a.toUpperCase());
+const labelIdx = args.indexOf("--label");
+const labelOverride = labelIdx >= 0 ? args[labelIdx + 1] : null;
+const ids = args.filter((a, i) => /^T\d+$/i.test(a) && !["--url", "--label"].includes(args[i - 1])).map((a) => a.toUpperCase());
+const verdictField = process.env.VAANI_VERDICT_FIELD || "lead_verdict";
+const reasonField = process.env.VAANI_REASON_FIELD || "verdict_reason";
 const secret = process.env.VAANI_WEBHOOK_SECRET;
 if (!secret) throw new Error("VAANI_WEBHOOK_SECRET is not set in .env.local");
 if (!ids.length) throw new Error("Name at least one fixture, e.g. npm run replay -- T01");
@@ -45,7 +51,16 @@ async function main() {
         event: "call_postprocessing",
         call_id: callId,
         timestamp: new Date().toISOString(),
-        data: { room_name: callId, call_id: callId, call_duration: (c.durationS ?? 0) * 1000, end_reason: "Call ended", summary: null, transcript: c.transcript },
+        data: {
+          room_name: callId,
+          call_id: callId,
+          call_duration: (c.durationS ?? 0) * 1000,
+          end_reason: "Call ended",
+          summary: null,
+          transcript: c.transcript,
+          dispositions: { [verdictField]: labelOverride ?? fx.expected.verdicts[0] },
+          entities: { [reasonField]: fx.expected.note ?? "Meets the qualification rubric." },
+        },
       };
       console.log(id, "call_postprocessing", await send(pp));
       if (twice) console.log(id, "replayed           ", await send(pp));

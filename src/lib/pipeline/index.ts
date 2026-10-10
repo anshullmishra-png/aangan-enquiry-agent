@@ -1,20 +1,22 @@
 import { and, asc, desc, eq, gte, isNull, lt, ne, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
-import type { Call, Designer, Enquiry } from "@/lib/db/schema";
-import type { NormalizedEnquiry } from "@/lib/enquiry-source";
-import { analyseEnquiry } from "@/lib/analysis";
+import type { BookingStatus, Call, Designer, Enquiry } from "@/lib/db/schema";
+import type { NormalizedEnquiry, NormalizedRanking } from "@/lib/enquiry-source";
+import { writeUpEnquiry } from "@/lib/analysis";
 import { AnalysisError, type GeminiUsage } from "@/lib/analysis/gemini";
-import { assignDesigner } from "@/lib/assignment";
+import { decideVerdict } from "@/lib/ranking";
 import { getSetting } from "@/lib/settings";
 import { createDeal, dealConfig, hubspotConfigured, upsertContactByPhone } from "@/lib/integrations/hubspot";
 import { sendTelegram, telegramConfigured } from "@/lib/integrations/telegram";
-import { getEmailProvider } from "@/lib/integrations/email";
-import { calendarConfigured, createEvent, findSlots, freeBusy } from "@/lib/integrations/calendar";
+import { EmailError, resendConfigured, sendFrontDeskEmail } from "@/lib/integrations/email";
+import { availableTimes, bookInvitee, calendlyConfigured, CalendlyError } from "@/lib/integrations/calendly";
 import { BlockedError, FinalError, recordEvent, runStage, type StageOutcome } from "./stage";
-import { escalationMessage, frontDeskEmail, hotLeadMessage, enquiryUrl } from "./messages";
+import { enquiryUrl, escalationTelegram, frontDeskEmail, superHotTelegram } from "./messages";
 import { istDayStart } from "@/lib/time";
 
 export const REDIAL_WINDOW_MS = 15 * 60_000;
+
+const BOOKED_VERDICTS = new Set(["super_hot", "hot"]);
 
 const callEnd = (c: Pick<Call, "startedAt" | "endedAt" | "durationS">) =>
   c.endedAt ?? (c.startedAt ? new Date(c.startedAt.getTime() + (c.durationS ?? 0) * 1000) : null);
@@ -31,7 +33,7 @@ export async function ingestCall(n: NormalizedEnquiry): Promise<IngestResult> {
   const db = await getDb();
   const [existing] = await db.select().from(schema.calls).where(eq(schema.calls.vaaniCallId, n.externalId));
 
-  if (existing?.transcript != null || (existing && !n.transcript && existing.endedAt)) {
+  if (existing?.transcript != null) {
     return { callId: existing.id, primaryCallId: existing.mergedIntoCallId ?? existing.id, duplicate: true, merged: false };
   }
 
@@ -41,7 +43,7 @@ export async function ingestCall(n: NormalizedEnquiry): Promise<IngestResult> {
     endedAt: n.endedAt ?? existing?.endedAt ?? null,
     durationS: n.durationS ?? existing?.durationS ?? null,
     transcript: n.transcript ?? "",
-    vaaniRaw: { ...(existing?.vaaniRaw ?? {}), ...n.raw },
+    vaaniRaw: { ...(existing?.vaaniRaw ?? {}), ...n.raw, ranking: n.ranking, summary: n.summary },
     answeredInS: n.answeredInS ?? existing?.answeredInS ?? null,
     source: n.source,
   };
@@ -136,7 +138,7 @@ async function recordGeminiCost(callId: string, usage: GeminiUsage[]) {
 
 // ---------------------------------------------------------------- processing
 
-type Ctx = { primary: Call; parts: Call[]; enquiry: Enquiry };
+type Ctx = { primary: Call; parts: Call[]; enquiry: Enquiry; designer: Designer | null };
 
 async function loadCtx(primaryCallId: string): Promise<Ctx> {
   const db = await getDb();
@@ -149,7 +151,8 @@ async function loadCtx(primaryCallId: string): Promise<Ctx> {
   if (!primary) throw new Error(`call ${primaryCallId} not found`);
   let [enquiry] = await db.select().from(schema.enquiries).where(eq(schema.enquiries.callId, primaryCallId));
   if (!enquiry) [enquiry] = await db.insert(schema.enquiries).values({ callId: primaryCallId }).returning();
-  return { primary, parts, enquiry };
+  const [designer] = enquiry.designerId ? await db.select().from(schema.designers).where(eq(schema.designers.id, enquiry.designerId)) : [];
+  return { primary, parts, enquiry, designer: designer ?? null };
 }
 
 async function updateEnquiry(id: string, set: Partial<Enquiry>) {
@@ -163,51 +166,69 @@ async function updateEnquiry(id: string, set: Partial<Enquiry>) {
 }
 
 /**
- * Steps 4–7 for one enquiry: analyse, then HubSpot, notify and book in that order. Each stage is
- * idempotent: it skips work already recorded on the enquiry, so the whole chain can be replayed.
+ * Steps 4–8 for one enquiry: verdict + write-up, HubSpot, booking, notify, in that order. Each stage
+ * is idempotent: it skips work already recorded on the enquiry, so the chain can be replayed.
+ * The verdict is saved before the model runs, so a Gemini failure never drops the call.
  */
 export async function processEnquiry(primaryCallId: string, opts: { forceAnalyse?: boolean } = {}) {
   let ctx = await loadCtx(primaryCallId);
-
-  const analysed = await runStage(primaryCallId, "analyse", () => analyseStage(ctx, opts.forceAnalyse ?? false));
+  await runStage(primaryCallId, "analyse", () => analyseStage(ctx, opts.forceAnalyse ?? false));
   ctx = await loadCtx(primaryCallId);
-  if (analysed === "failed" || !ctx.enquiry.verdict) return;
+  if (!ctx.enquiry.verdict) return;
 
   await runStage(primaryCallId, "hubspot", () => hubspotStage(ctx));
   ctx = await loadCtx(primaryCallId);
-  await runStage(primaryCallId, "notify", () => notifyStage(ctx));
-  ctx = await loadCtx(primaryCallId);
   await runStage(primaryCallId, "book", () => bookStage(ctx));
+  ctx = await loadCtx(primaryCallId);
+  await runStage(primaryCallId, "notify", () => notifyStage(ctx));
+}
+
+/** The merged enquiry carries the latest call's ranking (decided 2026-10-10). */
+function latestRanking(parts: Call[]): NormalizedRanking | null {
+  const last = parts[parts.length - 1];
+  return ((last?.vaaniRaw as { ranking?: NormalizedRanking } | null)?.ranking ?? null) as NormalizedRanking | null;
 }
 
 async function analyseStage(ctx: Ctx, force: boolean): Promise<StageOutcome> {
-  if (ctx.enquiry.analysedAt && !force) return { status: "skipped", note: "already analysed" };
+  if (ctx.enquiry.analysedAt && !force) return { status: "skipped", note: "already written up" };
+
+  const decision = decideVerdict({ transcripts: ctx.parts.map((p) => p.transcript), ranking: latestRanking(ctx.parts) });
+  const verdictChanged = ctx.enquiry.verdict !== decision.verdict;
+  await updateEnquiry(ctx.enquiry.id, {
+    verdict: decision.verdict,
+    verdictReason: decision.reason,
+    rankingRaw: decision.raw,
+    score: decision.score,
+    ...(verdictChanged || !ctx.enquiry.bookingStatus
+      ? { bookingStatus: (BOOKED_VERDICTS.has(decision.verdict) ? null : "not_needed") as BookingStatus | null }
+      : {}),
+  });
+
+  const last = ctx.parts[ctx.parts.length - 1];
   try {
-    const { analysis, usage, usedModel } = await analyseEnquiry(
-      ctx.parts.map((p) => ({ startedAt: p.startedAt, durationS: p.durationS, transcript: p.transcript })),
-    );
+    const { analysis, usage, usedModel } = await writeUpEnquiry({
+      parts: ctx.parts.map((p) => ({ startedAt: p.startedAt, durationS: p.durationS, transcript: p.transcript })),
+      verdict: decision.verdict,
+      verdictReason: decision.reason,
+      vaaniSummary: ((last?.vaaniRaw as { summary?: string } | null)?.summary ?? null) as string | null,
+      fromNumber: ctx.primary.fromNumber,
+    });
     await recordGeminiCost(ctx.primary.id, usage);
-    const fields = { ...analysis.fields, phone: analysis.fields.phone ?? ctx.primary.fromNumber };
     await updateEnquiry(ctx.enquiry.id, {
-      verdict: analysis.verdict,
-      score: analysis.score,
-      reason: analysis.reason,
-      headline: analysis.headline,
-      fields,
-      criteria: analysis.criteria,
-      flags: analysis.flags,
+      fields: { ...analysis.fields, phone: analysis.fields.phone ?? ctx.primary.fromNumber },
+      notes: analysis.notes,
       brief: analysis.brief,
+      emailDraft: analysis.email,
       preferredSlot: analysis.preferred_slot,
       preferredDateFrom: analysis.preferred_date_from,
-      pricingAsked: analysis.pricing_asked,
       analysedAt: new Date(),
     });
-    return { status: "success", detail: { verdict: analysis.verdict, model_used: usedModel, calls: ctx.parts.length } };
+    return { status: "success", detail: { verdict: decision.verdict, model_used: usedModel, calls: ctx.parts.length } };
   } catch (err) {
     if (err instanceof AnalysisError) {
       await recordGeminiCost(ctx.primary.id, err.usage);
-      if (err.message.includes("rejected")) throw new FinalError(err.message);
-      if (err.message.includes("not set")) throw new BlockedError(err.message);
+      if (err.kind === "rejected") throw new FinalError(`${err.message}. Verdict saved; email goes without the write-up.`);
+      if (err.kind === "config") throw new BlockedError(`${err.message}. Verdict saved; email goes without the write-up.`);
     }
     throw err;
   }
@@ -222,40 +243,88 @@ async function hubspotStage({ enquiry, primary }: Ctx): Promise<StageOutcome> {
     phone,
     firstname: enquiry.fields?.name,
     aangan_verdict: enquiry.verdict!,
-    aangan_score: enquiry.score,
+    ...(enquiry.score != null ? { aangan_score: enquiry.score } : {}),
     aangan_source: "phone",
-    aangan_summary: enquiry.brief ?? enquiry.reason ?? "",
+    aangan_summary: enquiry.brief ?? enquiry.verdictReason ?? "",
     aangan_transcript_url: enquiryUrl(enquiry.id),
   });
   await updateEnquiry(enquiry.id, { hubspotContactId: contactId });
 
-  if (enquiry.verdict === "hot" && !enquiry.hubspotDealId) {
-    if (!dealConfig()) throw new BlockedError("Contact saved. Deal needs HUBSPOT_DEAL_PIPELINE_ID and HUBSPOT_DEAL_STAGE_ID (open item 7).");
+  if (BOOKED_VERDICTS.has(enquiry.verdict!) && !enquiry.hubspotDealId) {
+    if (!dealConfig()) throw new BlockedError("Contact saved. Deal needs HUBSPOT_DEAL_PIPELINE_ID and HUBSPOT_DEAL_STAGE_ID (open item 8).");
     const dealId = await createDeal({
       name: `${enquiry.fields?.name ?? phone}: ${enquiry.fields?.project_type ?? "enquiry"}${enquiry.fields?.locality ? `, ${enquiry.fields.locality}` : ""}`,
       contactId,
-      summary: enquiry.brief ?? "",
+      summary: enquiry.brief ?? enquiry.verdictReason ?? "",
     });
     await updateEnquiry(enquiry.id, { hubspotDealId: dealId });
   }
   return { status: "success" };
 }
 
-async function ensureDesigner(enquiry: Enquiry): Promise<Designer> {
-  const db = await getDb();
-  if (enquiry.designerId) {
-    const [d] = await db.select().from(schema.designers).where(eq(schema.designers.id, enquiry.designerId));
-    if (d) return d;
+/** Hot and super hot leads only. A lead that cannot be booked is marked unbooked, never dropped. */
+async function bookStage({ enquiry }: Ctx): Promise<StageOutcome> {
+  if (!BOOKED_VERDICTS.has(enquiry.verdict!)) {
+    if (enquiry.bookingStatus !== "not_needed") await updateEnquiry(enquiry.id, { bookingStatus: "not_needed" });
+    return { status: "skipped", note: `no booking for ${enquiry.verdict}` };
   }
-  const active = await db.select().from(schema.designers).where(eq(schema.designers.active, true));
-  const result = await assignDesigner(enquiry, active);
-  if (!result.designer) throw new BlockedError(result.why);
-  await updateEnquiry(enquiry.id, { designerId: result.designer.id });
-  return result.designer;
+  if (enquiry.bookingStatus === "booked" && enquiry.calendlyEventUri) return { status: "skipped", note: "already booked" };
+
+  const unbooked = async (problem: string, kind: "blocked" | "done" = "done"): Promise<StageOutcome> => {
+    await updateEnquiry(enquiry.id, { bookingStatus: "unbooked", bookingProblem: problem });
+    if (kind === "blocked") throw new BlockedError(problem);
+    return { status: "success", note: `unbooked: ${problem}` };
+  };
+
+  const f = enquiry.fields;
+  if (!f?.email_if_given || !f.email_confirmed) return unbooked("No confirmed email from the call, so Calendly cannot book it.");
+  if (!f.name) return unbooked("No caller name from the call, and Calendly needs one to book.");
+  if (!calendlyConfigured()) return unbooked("Calendly is not set up (CALENDLY_PAT).", "blocked");
+  const eventType = await getSetting("calendly_event_type_uri");
+  if (!eventType) return unbooked("The Calendly team event type is not set (setting calendly_event_type_uri).", "blocked");
+  const horizon = await getSetting("booking_horizon_days");
+  if (!horizon) return unbooked("How far ahead to book is not set (setting booking_horizon_days, open item 6).", "blocked");
+
+  const now = new Date();
+  const preferred = enquiry.preferredDateFrom ? istDayStart(enquiry.preferredDateFrom) : null;
+  const notBefore = preferred && preferred > now ? preferred : now;
+  const horizonEnd = new Date(now.getTime() + horizon * 86_400_000);
+  if (notBefore >= horizonEnd) return unbooked(`The caller's preferred date is more than ${horizon} days away.`);
+
+  try {
+    const slots = await availableTimes(eventType, notBefore, horizonEnd);
+    if (!slots.length) return unbooked(`No free consultation slot in Calendly within ${horizon} days.`);
+    const booking = await bookInvitee({ eventTypeUri: eventType, start: slots[0], name: f.name, email: f.email_if_given });
+
+    const db = await getDb();
+    const [designer] = booking.hostUserUri
+      ? await db.select().from(schema.designers).where(eq(schema.designers.calendlyUserUri, booking.hostUserUri))
+      : [];
+    await updateEnquiry(enquiry.id, {
+      bookingStatus: "booked",
+      bookingProblem: designer ? null : `Booked, but the host Calendly assigned (${booking.hostName ?? booking.hostUserUri ?? "unknown"}) is not in the designers table.`,
+      bookedSlot: booking.startTime,
+      calendlyEventUri: booking.eventUri,
+      calendlyInviteeUri: booking.inviteeUri,
+      designerId: designer?.id ?? null,
+    });
+    return { status: "success", detail: { slot: booking.startTime.toISOString(), host_mapped: Boolean(designer) } };
+  } catch (err) {
+    // Record the lead as unbooked now; runStage retries, and the sweep tries again later.
+    await updateEnquiry(enquiry.id, {
+      bookingStatus: "unbooked",
+      bookingProblem: `Calendly booking failed: ${err instanceof Error ? err.message : "unknown error"}`.slice(0, 300),
+    });
+    if (err instanceof CalendlyError && err.status === 403) throw new BlockedError(err.message);
+    throw err;
+  }
 }
 
-async function notifyStage({ enquiry, parts }: Ctx): Promise<StageOutcome> {
+async function notifyStage({ enquiry, parts, designer }: Ctx): Promise<StageOutcome> {
   if (enquiry.notifiedVerdict === enquiry.verdict) return { status: "skipped", note: `already notified for ${enquiry.verdict}` };
+  // Booking failed in a retryable way and is still being retried inline: wait for the outcome.
+  if (BOOKED_VERDICTS.has(enquiry.verdict!) && enquiry.bookingStatus == null) throw new Error("Booking has not finished yet.");
+
   const lastEnd = callEnd(parts[parts.length - 1]);
   const markSent = (set: Partial<Enquiry>) => {
     const now = new Date();
@@ -266,69 +335,47 @@ async function notifyStage({ enquiry, parts }: Ctx): Promise<StageOutcome> {
       handoffMs: lastEnd ? Math.max(0, now.getTime() - lastEnd.getTime()) : null,
     });
   };
+  const unbooked = enquiry.bookingStatus === "unbooked";
 
-  if (enquiry.verdict === "hot") {
-    const designer = await ensureDesigner(enquiry);
-    if (!designer.telegramChatId) throw new BlockedError(`${designer.name} has no Telegram chat id.`);
-    if (!telegramConfigured()) throw new BlockedError("Telegram is not configured (TELEGRAM_BOT_TOKEN).");
-    const { messageId } = await sendTelegram(designer.telegramChatId, hotLeadMessage(enquiry));
+  const email = async (reason?: string): Promise<StageOutcome> => {
+    if (!resendConfigured()) throw new BlockedError("Resend is not configured (RESEND_API_KEY, RESEND_FROM, FRONT_DESK_EMAIL).");
+    const msg = frontDeskEmail({ enquiry, calls: parts, designer, unbooked });
+    try {
+      const { id } = await sendFrontDeskEmail(msg, `enquiry/${enquiry.id}/${enquiry.verdict}/${unbooked ? "unbooked" : "ok"}`);
+      await markSent({ resendEmailId: id });
+      return { status: "success", detail: { channel: "email", subject: msg.subject, ...(reason ? { fallback: reason } : {}) } };
+    } catch (err) {
+      if (err instanceof EmailError && !err.retryable) throw new FinalError(err.message);
+      throw err;
+    }
+  };
+
+  if (enquiry.verdict === "super_hot" && !unbooked) {
+    // Booked: Telegram to the designer Calendly assigned. If that can't be delivered, the front desk
+    // gets the email instead so the lead is never dropped.
+    const problem = !designer
+      ? "the assigned host is not mapped to a designer"
+      : !designer.telegramChatId
+        ? `${designer.name} has no Telegram chat id`
+        : !telegramConfigured()
+          ? "Telegram is not configured"
+          : null;
+    if (problem) return email(`Telegram not sent: ${problem}.`);
+    const { messageId } = await sendTelegram(designer!.telegramChatId!, superHotTelegram(enquiry));
     await markSent({ telegramMessageId: messageId });
-    return { status: "success", detail: { channel: "telegram", to: "designer", designer: designer.name } };
+    return { status: "success", detail: { channel: "telegram", to: designer!.name } };
   }
 
   if (enquiry.verdict === "escalate") {
     const chat = process.env.TELEGRAM_ESCALATION_CHAT_ID;
-    if (!chat) throw new BlockedError("TELEGRAM_ESCALATION_CHAT_ID (Nikhil) is not set.");
-    if (!telegramConfigured()) throw new BlockedError("Telegram is not configured (TELEGRAM_BOT_TOKEN).");
-    const { messageId } = await sendTelegram(chat, escalationMessage(enquiry));
+    if (!chat || !telegramConfigured()) return email("Telegram to Nikhil not configured.");
+    const { messageId } = await sendTelegram(chat, escalationTelegram(enquiry));
     await markSent({ telegramMessageId: messageId });
     return { status: "success", detail: { channel: "telegram", to: "escalation" } };
   }
 
-  // nurture, decline, missed → front desk email.
-  const email = frontDeskEmail(enquiry);
-  const provider = getEmailProvider();
-  const to = process.env.FRONT_DESK_EMAIL || null;
-  if (!provider || !to) {
-    // Kept on the event so it can be read on the detail screen.
-    throw new BlockedError(
-      !provider ? "No email provider chosen yet (open item 5). Email recorded here, not sent." : "FRONT_DESK_EMAIL is not set.",
-      { channel: "email", email: { ...email, to } },
-    );
-  }
-  const { id } = await provider.send({ ...email, to });
-  await markSent({ emailId: id });
-  return { status: "success", detail: { channel: "email", provider: provider.name } };
-}
-
-async function bookStage({ enquiry, primary }: Ctx): Promise<StageOutcome> {
-  if (enquiry.verdict !== "hot") return { status: "skipped", note: `no booking for ${enquiry.verdict}` };
-  if (enquiry.calendarEventId) return { status: "skipped", note: "already booked" };
-  const designer = await ensureDesigner(enquiry);
-  if (!designer.calendarId) throw new BlockedError(`${designer.name} has no calendar id.`);
-  if (!calendarConfigured()) throw new BlockedError("Google service account is not configured.");
-  const rules = await getSetting("consultation_rules");
-  if (!rules) throw new BlockedError("Consultation rules are not set (open item 4).");
-
-  const now = new Date();
-  const preferred = enquiry.preferredDateFrom ? istDayStart(enquiry.preferredDateFrom) : null;
-  const notBefore = preferred && preferred > now ? preferred : now;
-  const horizonEnd = new Date(now.getTime() + rules.horizon_days * 86_400_000);
-  const busy = await freeBusy(designer.calendarId, now, horizonEnd);
-  const [slot] = findSlots(rules, busy, notBefore, now, 1);
-  if (!slot) throw new BlockedError(`No free slot for ${designer.name} within ${rules.horizon_days} days.`);
-
-  const end = new Date(slot.getTime() + rules.duration_minutes * 60_000);
-  const who = enquiry.fields?.name ?? enquiry.fields?.phone ?? primary.fromNumber ?? "caller";
-  const ev = await createEvent({
-    calendarId: designer.calendarId,
-    start: slot,
-    end,
-    summary: `Aangan callback: ${who}${enquiry.fields?.locality ? `, ${enquiry.fields.locality}` : ""}`,
-    description: `${enquiry.brief ?? ""}\n\nPhone: ${enquiry.fields?.phone ?? primary.fromNumber ?? "unknown"}\nFlags: ${(enquiry.flags ?? []).join("; ") || "none"}\nFull details: ${enquiryUrl(enquiry.id)}`,
-  });
-  await updateEnquiry(enquiry.id, { bookedSlot: slot, calendarEventId: ev.id, calendarEventUrl: ev.url });
-  return { status: "success", detail: { slot: slot.toISOString() } };
+  // hot (booked or [UNBOOKED]), unbooked super_hot, nurture, decline, missed, unclassified.
+  return email();
 }
 
 // ---------------------------------------------------------------- sweep (cron)
@@ -363,18 +410,7 @@ export async function processStranded(now = new Date()) {
     .select({ callId: schema.enquiries.callId })
     .from(schema.enquiries)
     .innerJoin(schema.calls, eq(schema.calls.id, schema.enquiries.callId))
-    .where(and(isNull(schema.enquiries.analysedAt), lt(schema.calls.createdAt, new Date(now.getTime() - 2 * 60_000))));
-  const stranded: string[] = [];
-  for (const r of rows) {
-    const [ev] = await db
-      .select({ id: schema.pipelineEvents.id })
-      .from(schema.pipelineEvents)
-      .where(and(eq(schema.pipelineEvents.callId, r.callId), eq(schema.pipelineEvents.stage, "analyse")))
-      .limit(1);
-    if (!ev) {
-      stranded.push(r.callId);
-      await processEnquiry(r.callId);
-    }
-  }
-  return stranded;
+    .where(and(isNull(schema.enquiries.verdict), lt(schema.calls.createdAt, new Date(now.getTime() - 2 * 60_000))));
+  for (const r of rows) await processEnquiry(r.callId);
+  return rows.map((r) => r.callId);
 }

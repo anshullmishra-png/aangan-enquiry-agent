@@ -12,7 +12,9 @@
     }
   ],
   "expected": {
-    "verdict": "nurture",
-    "note": "Pre-Diwali fails the timeline; a November start works and the caller will call back."
+    "verdicts": [
+      "nurture"
+    ],
+    "note": "Wants it before Diwali in about three weeks, which fails the timeline; a November start works and the caller will call back."
   }
 }

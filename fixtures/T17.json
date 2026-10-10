@@ -19,7 +19,10 @@
     }
   ],
   "expected": {
-    "verdict": "hot",
-    "note": "Two calls from one number two minutes apart; must merge into one enquiry."
+    "verdicts": [
+      "hot",
+      "super_hot"
+    ],
+    "note": "Two calls from one number two minutes apart; the app must merge them into one enquiry."
   }
 }

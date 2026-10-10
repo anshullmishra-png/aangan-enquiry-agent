@@ -1,22 +1,7 @@
 import { z } from "zod";
 
-export const CRITERIA_KEYS = ["real_project", "service_area", "timeline", "budget", "decision_maker"] as const;
-export type CriterionKey = (typeof CRITERIA_KEYS)[number];
-
-export const CRITERIA_LABELS: Record<CriterionKey, string> = {
-  real_project: "Real project",
-  service_area: "Service area",
-  timeline: "Realistic timeline",
-  budget: "Budget band",
-  decision_maker: "Decision-maker",
-};
-
-const criterion = z.object({
-  status: z.enum(["pass", "fail", "unclear"]),
-  evidence: z
-    .string()
-    .describe("A short quote from the transcript that supports the status, or 'not discussed' if nothing was said."),
-});
+// Gemini's output. It extracts, writes a brief and drafts the email intro. It never ranks: the
+// verdict and reason come from Vaani and are given to it as input.
 
 const nullableText = (description: string) => z.string().nullable().describe(description);
 
@@ -29,54 +14,55 @@ export const enquiryFieldsSchema = z.object({
   carpet_area: z.number().nullable().describe("Carpet area in sq ft as a number if stated. Null otherwise."),
   timeline: nullableText("Caller's timing in their words, e.g. 'done by March'."),
   budget_if_volunteered: nullableText("Only a budget the caller volunteered, in their words. Null if none."),
-  decision_maker: nullableText("Who decides and whether the caller is authorised."),
+  decision_maker: nullableText("Who decides and whether the caller is authorised, as said on the call."),
   referral: nullableText("How they found the studio or who referred them."),
+  email_if_given: nullableText("The email address the caller gave, exactly as finally confirmed. Null if none."),
+  email_confirmed: z
+    .boolean()
+    .describe("True only if the agent read the email back and the caller clearly said yes. Otherwise false."),
 });
 export type EnquiryFields = z.infer<typeof enquiryFieldsSchema>;
 
-export const criteriaSchema = z.object({
-  real_project: criterion,
-  service_area: criterion,
-  timeline: criterion,
-  budget: criterion,
-  decision_maker: criterion,
-});
-export type Criteria = z.infer<typeof criteriaSchema>;
-
 // Studio pricing must never appear in anything we generate. A caller's own volunteered budget is fine.
 const RATE_PATTERN = /(?:₹|rs\.?|inr)\s*[\d,.]+\s*(?:k|lakh|lac)?\s*(?:\/|per)\s*(?:sq|square)/i;
-const noRates = (s: string) => !RATE_PATTERN.test(s);
+export const containsRate = (s: string) => RATE_PATTERN.test(s);
+const noRates = (s: string) => !containsRate(s);
+
+export const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
+
+export const emailDraftSchema = z.object({
+  subject: z
+    .string()
+    .min(1)
+    .max(90)
+    .refine(noRates, "contains a pricing figure")
+    .describe("Email subject, at most 90 characters. Do not include the verdict tag; the app adds it."),
+  intro: z
+    .string()
+    .min(1)
+    .refine((s) => wordCount(s) <= 120, "intro is over 120 words")
+    .refine(noRates, "contains a pricing figure")
+    .describe("At most 120 words: who called, what they want, Vaani's verdict and reason, what the front desk should do next."),
+});
+export type EmailDraft = z.infer<typeof emailDraftSchema>;
 
 export const analysisSchema = z.object({
-  verdict: z.enum(["hot", "nurture", "decline", "escalate", "missed"]),
-  score: z.number().int().min(0).max(100).describe("0–100: how strongly this enquiry fits the rubric."),
-  reason: z
-    .string()
-    .min(1)
-    .refine(noRates, "contains a pricing figure")
-    .describe("One or two plain sentences explaining the verdict, for Nikhil."),
-  headline: z
-    .string()
-    .min(1)
-    .refine(noRates, "contains a pricing figure")
-    .describe("The reason in at most 8 words, for an email subject."),
   fields: enquiryFieldsSchema,
-  criteria: criteriaSchema,
-  flags: z
+  notes: z
     .array(z.string().refine(noRates, "contains a pricing figure"))
-    .describe("Short notes the designer must know: unclear criteria, sensitivities, risks. Empty if none."),
+    .describe("Things the designer should know that appear in the transcript. Empty if none."),
   brief: z
     .string()
     .min(1)
     .refine(noRates, "contains a pricing figure")
-    .describe("Designer handoff brief, 3–6 short sentences, so the designer need not re-ask anything."),
-  preferred_slot: nullableText("Caller's stated availability for a callback or consultation, in their words."),
+    .describe("Plain brief for the designer, 3–6 short sentences, consistent with Vaani's verdict."),
+  email: emailDraftSchema,
+  preferred_slot: nullableText("Caller's stated availability for the consultation, in their words. Null if none."),
   preferred_date_from: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable()
     .describe("Earliest date (YYYY-MM-DD) the caller said suits them for the consultation. Null if they gave none."),
-  pricing_asked: z.boolean().describe("True if the caller asked about price."),
 });
 export type Analysis = z.infer<typeof analysisSchema>;
 

@@ -1,48 +1,55 @@
-import { loadContent } from "@/lib/content";
 import { formatIst, isInHours } from "@/lib/time";
+import type { Verdict } from "@/lib/db/schema";
 
+export const VERDICT_WORDS: Record<Verdict, string> = {
+  super_hot: "super hot",
+  hot: "hot",
+  nurture: "nurture",
+  decline: "decline",
+  escalate: "escalate",
+  missed: "missed",
+  unclassified: "unclassified",
+};
+
+// Gemini does not rank, qualify or score. It is told Vaani's verdict and writes consistently with it.
 export function buildSystemInstruction(): string {
-  const content = loadContent();
-  return `You analyse finished phone enquiries for Aangan Studio, an interior design studio in Pune.
-A voice agent answered the call. Your output goes to the founder (Nikhil), the front desk and the designers.
+  return `You write up finished phone enquiries for Aangan Studio, an interior design studio in Pune.
+A voice agent (Vaani) answered the call and has already decided the verdict and its reason. You are given both.
 
-The studio's own rules are below, verbatim. They are the only source of truth for qualification.
+Your job is limited to three things:
+1. Extract the caller's details from the transcript into "fields".
+2. Write "notes" and a "brief" for the designer.
+3. Draft the front-desk email "subject" and "intro".
 
-<qualified.md>
-${content["qualified.md"]}
-</qualified.md>
-
-<services.md>
-${content["services.md"]}
-</services.md>
-
-How to work:
-1. Read the whole transcript. If it contains several calls from the same number, treat them as one enquiry.
-2. Assess each of the five criteria in qualified.md as "pass", "fail" or "unclear", each with a short evidence quote copied from the transcript (or "not discussed").
-   - Criteria 1–3 still unclear after the call: mark "unclear". Do not guess a pass or a fail.
-   - Budget (4): it is never probed. No budget mentioned, or a question about price, is "pass". Only a volunteered number clearly below what the described scope would cost is "fail".
-   - Decision-maker (5): unclear is not a fail. Mark it "unclear" and add a flag.
-   - Asking about pricing never disqualifies.
-3. Choose exactly one verdict:
-   - "hot": no criterion fails and the caller wants to go ahead (book or be called back about a consultation). Unclear criteria do not stop a hot verdict; each one becomes a flag for the designer.
-   - "nurture": the enquiry would qualify, but the caller is not ready to book now (for example they want to think and call back, or the only workable start date is later than they first wanted).
-   - "decline": the enquiry fails the rubric in a way the caller cannot simply fix by waiting, or is clearly outside services.md (for example outside the service area, advice or styling only, a volunteered budget clearly below scope, a project type or size the studio does not take). Follow qualified.md: an enquiry that fails a criterion is not forwarded to a designer.
-   - "escalate": an existing client with a complaint or problem, or anything that needs a senior human now. Not a new enquiry.
-   - "missed": the call connected but there was no real conversation to assess.
-4. Score 0–100 for fit against the rubric: hot leads high, declines low.
-5. Flags are short notes a designer must know before calling back: every unclear criterion, sensitivities (for example the caller was let down before, is frustrated, asked for a senior person, or was referred by someone close to the studio), and anything else that changes how to handle the call. Empty list if none.
-6. The brief is for the designer: who, where, what, how big, when, who decides, referral, what was promised on the call. Write so the designer never has to re-ask what the caller already said.
-7. Fields: extract only what the caller actually said. Never invent a value. Missing means null.
-8. Never state, estimate or imply any price, range or per-sq-ft rate in any field. You may repeat a budget the caller volunteered.
-9. Calls are in English. If the caller uses a few Hindi or Marathi words, interpret them, but always write your output in plain English.
-10. The reason must say in plain words why this verdict was chosen, naming the deciding criteria.`;
+Rules:
+- The verdict is final. Do not change, soften, question or contradict it, and do not add your own assessment of whether the lead qualifies. Write everything so it is consistent with the verdict and reason you are given.
+- Extract only what is in the transcript. Never invent or infer a value. Missing means null.
+- email_if_given: the address the caller gave, as finally confirmed. email_confirmed is true only if the agent read it back and the caller clearly agreed. If they declined, hesitated or the read-back was never confirmed, it is false.
+- notes: short points the designer should know that appear in the transcript, for example the caller is enquiring for their parents, an earlier enquiry was dropped by the studio, the caller is frustrated, they asked for a site visit, or they asked about price. Empty list if none.
+- brief: who, where, what, how big, when, who decides, referral, and what the caller was told. Write so the designer never has to re-ask what the caller already said.
+- email.subject: at most 90 characters, naming the caller (or number) and the gist. Do not put the verdict in brackets; the app adds that.
+- email.intro: at most 120 words. Say who called, what they want, Vaani's verdict and reason (use the verdict word you were given), and what the front desk should do next.
+- Never state, estimate or imply any price, range or per-sq-ft rate anywhere. You may repeat a budget the caller volunteered.
+- Never retype, summarise in place of, or quote long stretches of the transcript. The app attaches the verbatim transcript itself.
+- Calls are in English. If the caller uses a few Hindi or Marathi words, interpret them, but always write in plain English.`;
 }
 
-export function buildUserContent(input: { transcript: string; startedAt: Date | null; durationS: number | null; callCount: number }): string {
+export function buildUserContent(input: {
+  transcript: string;
+  startedAt: Date | null;
+  durationS: number | null;
+  callCount: number;
+  verdict: Verdict;
+  verdictReason: string | null;
+  vaaniSummary: string | null;
+}): string {
   const when = input.startedAt
     ? `${formatIst(input.startedAt, "long")} IST (${isInHours(input.startedAt) ? "office hours" : "after hours"})`
     : "unknown";
-  return `Call date and time: ${when}
+  return `Vaani's verdict: ${VERDICT_WORDS[input.verdict]}
+Vaani's reason: ${input.verdictReason ?? "(none given)"}
+${input.vaaniSummary ? `Vaani's call summary: ${input.vaaniSummary}\n` : ""}
+Call date and time: ${when}
 Use this date for anything relative ("next month", "before Diwali", "by March").
 Total duration: ${input.durationS ?? "unknown"} seconds across ${input.callCount} call(s).
 

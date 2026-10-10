@@ -23,9 +23,10 @@ const PROPERTIES = [
     label: "Aangan verdict",
     type: "enumeration",
     fieldType: "select",
-    options: ["hot", "nurture", "decline", "escalate", "missed"].map(option),
+    options: ["super_hot", "hot", "nurture", "decline", "escalate", "missed", "unclassified"].map(option),
   },
-  { name: "aangan_score", label: "Aangan score", type: "number", fieldType: "number" },
+  // Only filled when Vaani returns a score.
+  { name: "aangan_score", label: "Aangan score (from Vaani)", type: "number", fieldType: "number" },
   { name: "aangan_source", label: "Aangan source", type: "enumeration", fieldType: "select", options: ["phone", "whatsapp", "webform"].map(option) },
   { name: "aangan_summary", label: "Aangan summary", type: "string", fieldType: "textarea" },
   { name: "aangan_transcript_url", label: "Aangan transcript URL", type: "string", fieldType: "text" },

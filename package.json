@@ -13,9 +13,10 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed:designers": "tsx scripts/seed-designers.ts",
     "db:seed:settings": "tsx scripts/seed-settings.ts",
-    "eval": "tsx scripts/eval.ts",
     "replay": "tsx scripts/replay-webhook.ts",
-    "setup:hubspot": "tsx scripts/setup-hubspot.ts"
+    "setup:hubspot": "tsx scripts/setup-hubspot.ts",
+    "setup:calendly": "tsx scripts/setup-calendly.ts",
+    "vaani:ranking-config": "tsx scripts/vaani-ranking-config.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",
@@ -25,6 +26,7 @@
     "next": "16.4.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "resend": "^6.32.1",
     "zod": "^4.6.5"
   },
   "devDependencies": {

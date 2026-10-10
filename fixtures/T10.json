@@ -12,10 +12,9 @@
     }
   ],
   "expected": {
-    "verdict": "decline",
-    "note": "Volunteered budget far below scope.",
-    "criteria": {
-      "budget": "fail"
-    }
+    "verdicts": [
+      "decline"
+    ],
+    "note": "Volunteered budget far below scope."
   }
 }

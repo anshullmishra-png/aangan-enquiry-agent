@@ -14,7 +14,7 @@ export function isVaaniVerdict(v: string): v is VaaniVerdict {
   return (VAANI_VERDICTS as readonly string[]).includes(v);
 }
 
-/** No real conversation on any of the enquiry's calls. */
+/** No real conversation: the caller never spoke on any of the enquiry's calls (rule confirmed 2026-10-10). */
 export function isMissed(transcripts: (string | null)[]): boolean {
   return !transcripts.some((t) => hasCallerSpeech(t));
 }

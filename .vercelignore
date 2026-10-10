@@ -1,0 +1,9 @@
+.env*
+!.env.example
+.pglite
+.next
+node_modules
+eval-results
+seed/*.json
+!seed/*.example.json
+.claude

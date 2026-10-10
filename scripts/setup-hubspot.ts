@@ -6,6 +6,7 @@
 //   crm.objects.deals.read,    crm.objects.deals.write      (hot-lead deals)
 //   crm.schemas.contacts.read, crm.schemas.contacts.write   (this script: create properties)
 //   crm.schemas.deals.read                                  (list pipelines and stages, below)
+//   crm.objects.owners.read                                 (list owners, below)
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config();
@@ -61,6 +62,18 @@ async function main() {
     }
   } catch (err) {
     console.log(`\nCould not list deal pipelines (${err instanceof Error ? err.message : err}). Needs crm.schemas.deals.read.`);
+  }
+
+  // Owners, so HUBSPOT_DEAL_OWNER_ID can be set (optional; blank leaves new deals unowned).
+  try {
+    const owners = await hubspotRequest<{ results: { id: string; firstName?: string; lastName?: string; email?: string }[] }>(
+      "GET",
+      "/crm/v3/owners?limit=100",
+    );
+    console.log("\nOwners (pick one for HUBSPOT_DEAL_OWNER_ID):");
+    for (const o of owners.results) console.log(`  ${o.id}  ${[o.firstName, o.lastName].filter(Boolean).join(" ")} ${o.email ?? ""}`);
+  } catch (err) {
+    console.log(`\nCould not list owners (${err instanceof Error ? err.message : err}). Needs crm.objects.owners.read.`);
   }
 }
 

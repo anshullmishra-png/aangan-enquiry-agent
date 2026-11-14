@@ -1,4 +1,15 @@
-# aangan enquiry desk
+# Aangan enquiry desk
+
+**After a voice agent takes a design-studio enquiry, this app writes the brief, books the right designer, updates the CRM and alerts the team.**
+
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+
+[Live dashboard](https://aangan-enquiry-agent-two.vercel.app) · Built for Mesa School of Business. Aangan Studio and its team are a fictional case brief.
+
+**Key decisions:** the voice agent ranks the lead and Gemini never does; the ranking is saved before Gemini runs, so an AI failure never drops a call; a hot lead that can't be booked is flagged in red and emailed to the front desk instead of silently waiting.
+
+---
+
 
 Post-call app for Aangan Studio's Vaani phone agent. **Vaani answers the call and ranks the lead**
 (`super_hot`, `hot`, `nurture`, `decline`, `escalate`). This app takes the finished call and Vaani's

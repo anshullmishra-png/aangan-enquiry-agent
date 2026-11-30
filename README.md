@@ -78,6 +78,12 @@ Keys still `null` are skipped. It holds the consultation rules (30 min, Mon–Fr
 
 ## Runbook
 
+### Dashboard sign-in (currently off)
+
+Sign-in is off for the demo: with `DASHBOARD_PASSWORD` empty, anyone with the link can see every
+enquiry. Before real calls (real names and phone numbers) come in, set `DASHBOARD_PASSWORD` in Vercel
+and redeploy to turn it back on.
+
 ### Rotate the dashboard password
 
 The password is shared by Nikhil, the front desk and every designer. There is no record of who viewed

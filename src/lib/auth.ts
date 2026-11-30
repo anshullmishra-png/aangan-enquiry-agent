@@ -3,6 +3,9 @@ import crypto from "node:crypto";
 // One shared dashboard password. The session cookie is `<expiry>.<hmac>` signed with SESSION_SECRET.
 
 export const SESSION_COOKIE = "aangan_session";
+
+/** The dashboard is open when DASHBOARD_PASSWORD is empty (decided 2026-11-30 for the demo). Set it to turn sign-in back on. */
+export const authEnabled = () => Boolean(process.env.DASHBOARD_PASSWORD);
 export const SESSION_TTL_S = 7 * 24 * 3600;
 
 const secret = () => {

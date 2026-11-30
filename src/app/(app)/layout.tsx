@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/ui";
 import { NavLinks } from "@/components/nav-links";
+import { authEnabled } from "@/lib/auth";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -15,11 +16,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="hidden sm:block">
               <NavLinks />
             </div>
-            <form action="/api/auth/logout" method="post">
-              <button className="h-9 border border-ink/20 px-4 text-sm font-medium transition-colors hover:bg-ink hover:text-paper">
-                Sign out
-              </button>
-            </form>
+            {authEnabled() && (
+              <form action="/api/auth/logout" method="post">
+                <button className="h-9 border border-ink/20 px-4 text-sm font-medium transition-colors hover:bg-ink hover:text-paper">
+                  Sign out
+                </button>
+              </form>
+            )}
           </div>
         </div>
         <div className="border-t border-brass/10 px-4 py-3 sm:hidden">
